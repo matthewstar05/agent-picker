@@ -16,7 +16,12 @@ pays extra for using it, while a pool that only reaches weak models (Cursor's
 included pool, with Grok) is nearly free to spend. Each provider's best value is
 its model for the tier. Providers are then compared:
 
-    score = value + BALANCE * balance + context_bonus
+    score = value - MONTHLY * reach^2 + BALANCE * balance + context_bonus
+
+The MONTHLY term applies to a fixed monthly allowance (Cursor, Kiro): what it
+spends is gone until the month resets, while a subscription with 5-hour and
+weekly limits (Antigravity, Claude, Codex) refills. Like price, it fades when the
+allowance would go unused, and reach is squared so a pool with only weak models is not held back.
 
 balance is how freely the provider's quota can be spent now: for its tightest
 window, what is left divided by the share of the window still to run, plus a
@@ -55,6 +60,7 @@ SPREAD = 6          # index points that move the chance of success noticeably
 PRICE = {"light": 0.30, "standard": 0.18, "heavy": 0.07}     # how much price matters
 RESERVE = {"light": 0.25, "standard": 0.05, "heavy": 0.0}    # ... and saving strong models' quota
 BALANCE = {"light": 0.35, "standard": 0.40, "heavy": 0.35}   # ... and quota to spare
+MONTHLY = 0.40      # what spending a monthly allowance costs next to limits that refill sooner
 SURPLUS = 0.3       # most that quota left over at the current pace can add to a balance
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 UNKNOWN = (40.0, 1.0)       # index and price of a model with no benchmark
@@ -454,9 +460,13 @@ def rank(task, usage, installed, config=None, now=None, current=None, pinned=Non
         quality = chance(index, need)
         balance, meter = spare(found, now)
         # Quota that will go unused or is about to reset costs little to spend.
-        owed = price / float(spec.get("capacity") or 1.0) * (1 - min(1.0, max(0.0, balance - 1) / EXPIRING))
-        score = value(index, owed, model.get("reach", 1.0), task.tier, need) + BALANCE[task.tier] * balance
-        bits = [f"intelligence {index:.0f} for {need}", f"~${price:.2f}/task", meter]
+        kept = 1 - min(1.0, max(0.0, balance - 1) / EXPIRING)
+        owed, reach = price / float(spec.get("capacity") or 1.0) * kept, model.get("reach", 1.0)
+        score = value(index, owed, reach, task.tier, need) + BALANCE[task.tier] * balance
+        monthly = spec.get("renews") == "month"
+        if monthly:
+            score -= MONTHLY * reach ** 2 * kept
+        bits = [f"intelligence {index:.0f} for {need}", f"~${price:.2f}/task" + (", monthly allowance" if monthly else ""), meter]
         if preferred == name:
             bits.append("preferred provider")
         if current == name and persistence:

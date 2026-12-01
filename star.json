@@ -1,5 +1,5 @@
 {
-  "_comment": "StarCLI routing data. benchmarks are Artificial Analysis Intelligence Index v5.0.2 figures read 2026-11-30 (artificialanalysis.ai/models): index per effort, cost is dollars per index task at the effort in cost_at, tokens is output tokens (millions) over the whole index, used to estimate cost at the other efforts. Each provider lists the models it may route to, the efforts allowed, whether the effort is part of the model id (encoded) and the usage pool it draws from; star_router picks the model and effort per tier. Leave out models billed outside the plan (Fable runs on usage credits). capacity is how much work a full quota buys relative to the others, for Star's combined meter; pools marks windows that are separate allowances; images marks providers that can look at attached images.",
+  "_comment": "StarCLI routing data. benchmarks are Artificial Analysis Intelligence Index v5.0.2 figures read 2026-11-30 (artificialanalysis.ai/models): index per effort, cost is dollars per index task at the effort in cost_at, tokens is output tokens (millions) over the whole index, used to estimate cost at the other efforts. Each provider lists the models it may route to, the efforts allowed, whether the effort is part of the model id (encoded) and the usage pool it draws from; star_router picks the model and effort per tier. Leave out models billed outside the plan (Fable runs on usage credits). capacity is how much work a full quota buys relative to the others, for Star's combined meter; renews is month for a fixed monthly allowance rather than limits that refill every few hours and weeks; pools marks windows that are separate allowances; images marks providers that can look at attached images.",
   "benchmarks": {
     "gpt-6-2-sol": {
       "index": {"low": 41, "medium": 52, "high": 55, "xhigh": 56, "max": 57},
@@ -128,6 +128,7 @@
       ]
     },
     "Kiro": {
+      "renews": "month",
       "capacity": 0.5,
       "models": [
         {
@@ -145,6 +146,7 @@
       ]
     },
     "Cursor": {
+      "renews": "month",
       "capacity": 0.6,
       "pools": true,
       "models": [

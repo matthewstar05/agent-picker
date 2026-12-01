@@ -135,6 +135,22 @@ class RankTests(unittest.TestCase):
         choices, _ = self.rank("fix the failing test, it throws KeyError", usage)
         self.assertEqual(choices[0].provider, "Antigravity")
 
+    def test_refilling_subscription_comes_before_a_monthly_allowance(self):
+        def order(usage, prompt="fix the failing test, it throws KeyError"):
+            return [c.model for c in self.rank(prompt, usage)[0]]
+        for prompt in ("fix the failing test, it throws KeyError", "add a flag to the parser in cli.py",
+                       "review my diff for security issues"):
+            models = order(fresh(), prompt)
+            self.assertLess(models.index("gemini-4-hydrogen-high"), models.index("gemini-4-neon-medium"), prompt)
+        usage = fresh()      # Antigravity tight: the allowance is there to use
+        usage["Antigravity"] = meter(("5h", 85, 4 * HOUR), ("wk", 80, 6 * DAY))
+        models = order(usage)
+        self.assertLess(models.index("gemini-4-neon-medium"), models.index("gemini-4-hydrogen-high"))
+        usage = fresh()      # the month ends today with most of it unspent: use it
+        usage["Cursor"] = meter(("cr", 10, HOUR), ("ex", 10, HOUR))
+        models = order(usage)
+        self.assertLess(models.index("gemini-4-neon-medium"), models.index("gemini-4-hydrogen-high"))
+
     def test_grunt_work_goes_to_grok_xhigh_while_its_pool_has_room(self):
         for prompt in ("run the tests", "find where the parser is defined", "thanks", "what is 2 + 2",
                        "quick typo fix in README.md"):
