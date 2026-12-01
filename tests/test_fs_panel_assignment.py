@@ -104,7 +104,7 @@ class PanelAssignmentTests(fixtures.Base):
         self.assertEqual(app.cwd, self.tree)
         self.assertEqual(app.screen, "browse")
         self.assertIsNone(app.confirm)
-        self.assertIn("existing herdr-ai tab", app.toast[0])
+        self.assertIn("existing herdr-ai or rexai tab", app.toast[0])
 
     def test_menu_fits_small_and_large_panes(self):
         app = self.app()

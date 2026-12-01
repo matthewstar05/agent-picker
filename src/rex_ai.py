@@ -24,13 +24,21 @@ Run inside Rex from a tab with a single pane and the pane you ran it in
 becomes the workbench's terminal, in a tab that replaces its own. From a tab that
 already has other panes it opens a new tab, and outside Rex a new session.
 
-Herdr-only features stay with herdr-ai: provider teams and Star, refresh in
-place, handoff, and the sidebar.
+fs's Shift+Enter moves the tab's idle agents into a folder and Tab+Enter moves
+one (rexai --refresh and --assign-panel, run from that folder).
+
+Herdr-only features stay with herdr-ai: provider teams and Star, handoff, and
+the sidebar.
 
 Usage: rexai [--selectors] [--no-fs] [label]
+       rexai --refresh | --assign-panel 1..5
          label        names the tab (defaults to the directory name)
          --selectors  an agent selector in each of the five agent panes, as agent opens
          --no-fs      leave the terminal pane a shell
+         --refresh    restart this tab's idle agents in the current directory,
+                      keeping conversations where the provider allows; working
+                      and blocked agents keep running. Status 3 with no agents
+         --assign-panel N  the same for one agent pane: 1-3 across the top, 4-5 below
 Env:   REXAI_DRY=1    build the layout with plain shells only
        REX_BIN_PATH   rex executable to use
 
@@ -92,6 +100,13 @@ class Rex:
         if out.returncode != 0:
             raise RuntimeError(f"rex {' '.join(args[:2])}: {(out.stderr or out.stdout).strip()}")
         return json.loads(out.stdout) if (json_out or parse) and out.stdout.strip() else {}
+
+    def text(self, *args):
+        out = subprocess.run([self.binary, *args], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace")
+        if out.returncode != 0:
+            raise RuntimeError(f"rex {args[0]}: {(out.stderr or out.stdout).strip()}")
+        return out.stdout
 
     def api(self, session, method, payload):
         argv = [self.binary, "api", "call", "-s", session, method, json.dumps(payload)]
@@ -448,11 +463,15 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         return 0
     if argv[:1] == ["--fit"]:
         return fit_main(argv[1:])
-    no_fs, selectors = "--no-fs" in argv, "--selectors" in argv
-    argv = [a for a in argv if a not in ("--no-fs", "--selectors")]
-    if argv and argv[0].startswith("-"):
+    moving = argv[:1] in (["--refresh"], ["--assign-panel"])
+    if argv[:1] == ["--refresh"] and len(argv) > 1:
+        sys.exit("rexai: --refresh takes no arguments; cd to the target directory first")
+    # --from-fs: fs is running this, so a tab laid out around its pane needs no second fs.
+    no_fs, selectors, from_fs = "--no-fs" in argv, "--selectors" in argv, "--from-fs" in argv
+    argv = [a for a in argv if a not in ("--no-fs", "--selectors", "--from-fs")]
+    if argv and argv[0].startswith("-") and not moving:
         sys.exit(f"rexai: unknown option {argv[0]}; see rexai --help")
-    if len(argv) > 1:
+    if len(argv) > 1 and not moving:
         sys.exit("rexai: takes one label; quote it if it has spaces")
     if rex is None:
         binary = find_rex()
@@ -462,6 +481,10 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
             sys.exit("rexai: rex not found; open Rex once, or set REX_BIN_PATH")
         rex = Rex(binary)
     cwd = cwd or os.getcwd()
+    if moving:
+        import rex_route
+        return rex_route.refresh_main(rex, cwd) if argv[0] == "--refresh" else \
+            rex_route.assign_main(rex, argv[1:], cwd)
     label = argv[0] if argv else (Path(cwd).name or "home")
     saved = load_layout()
     commands = {role: picker_command(args) for role, args in (SELECTORS if selectors else PANES).items()}
@@ -488,7 +511,7 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
     in_place = bool(here) and sys.stdin.isatty() and sys.stdout.isatty()
     if in_place_only and not in_place:
         return None
-    fs = browser_wanted(no_fs)
+    fs = browser_wanted(no_fs) and not (from_fs and in_place)
 
     # Build in a tab no app shows yet: Rex's Autobalance Splits evens out a
     # tab as panes open in it on screen, which would show every pane jumping

@@ -2,8 +2,8 @@
 """fs: a Finder-style file browser for the terminal, drawn like the agent selector.
 
 Icons in a grid or a details list. Arrow keys move, Enter opens a folder or
-previews a file, and Shift+Enter moves every herdr-ai agent on this tab into the
-selected folder (it runs herdr-ai's refresh there; a file means its folder). The
+previews a file, and Shift+Enter moves every herdr-ai or rexai agent on this tab into
+the selected folder (it runs their refresh there; a file means its folder). The
 selected item glows in the theme's gradient the way a working agent's card does,
 and brightens while Shift or Tab is held. Tab+Enter assigns only one panel
 using a 1-5 menu, without opening the selected folder. Themes are the usage panel's list
@@ -64,6 +64,7 @@ GOLD = ((225, 165, 40), (255, 222, 120))
 SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 HERE = Path(__file__).resolve().parent
 HERDR_AI = HERE / "herdr_ai.py"
+REX_AI = HERE / "rex_ai.py"
 
 # ---- settings ---------------------------------------------------------------
 
@@ -585,6 +586,18 @@ def inside_herdr():
     return os.environ.get("HERDR_ENV") == "1" and bool(os.environ.get("HERDR_PANE_ID"))
 
 
+def inside_rex():
+    return bool(os.environ.get("REX_SESSION")) and bool(os.environ.get("REX_BLOCK"))
+
+
+def workbench():
+    """(name, script) of what lays out and moves this tab's agents, or None outside
+    both. Herdr comes first: it can run in a Rex pane, whose variables it passes on."""
+    if inside_herdr():
+        return "herdr-ai", HERDR_AI
+    return ("rexai", REX_AI) if inside_rex() else None
+
+
 # ---- previews ------------------------------------------------------------------
 
 TEXT_LIMIT = 512 * 1024
@@ -948,7 +961,7 @@ class Confirm:
 
 HELP = [("←↑↓→", "move"), ("⏎", "open a folder, preview a file"),
         ("Tab+⏎", "assign one panel (1-5), staying here"),
-        ("⇧⏎", "move this tab's agents here (herdr-ai)"), ("esc  ⌫", "back to the enclosing folder"),
+        ("⇧⏎", "move this tab's agents here (herdr-ai, rexai)"), ("esc  ⌫", "back to the enclosing folder"),
         ("[  ]", "back, forward"), ("~", "home folder"), ("v", "icons or details"),
         (",", "sort by name, kind, date, size"), (".", "show or hide hidden files"), ("/", "filter by name"),
         ("space", "Quick Look"), ("o", "open with the default app"), ("e", "edit in $EDITOR"),
@@ -1478,8 +1491,8 @@ class App:
             return f" Tab+⏎ assigns one panel to {target.name or target} · stay here ", WHITE
         if self.shift_held() and self.screen == "browse":
             target = self.route_target()
-            what = "this tab's agents" if inside_herdr() else "herdr-ai"
-            return f" ⇧⏎ {'moves' if inside_herdr() else 'opens'} {what} {'to' if inside_herdr() else 'in'} {target.name or target} ", WHITE
+            act, where = ("moves this tab's agents", "to") if workbench() else ("opens herdr-ai", "in")
+            return f" ⇧⏎ {act} {where} {target.name or target} ", WHITE
         if self.query and not self.typing:
             return f" /{self.query} · esc clears ", LABEL
         n = len(self.entries)
@@ -1487,7 +1500,7 @@ class App:
         return f" {n} item{'s' * (n != 1)}" + (f" · {free} available " if free else " "), SOFT
 
     def hints(self):
-        route = "Tab+⏎ assign · ⇧⏎ move all" if inside_herdr() else "⇧⏎ herdr-ai"
+        route = "Tab+⏎ assign · ⇧⏎ move all" if workbench() else "⇧⏎ herdr-ai"
         if self.typing:
             return [" type to filter · ⏎ keep · esc clear ", " ⏎ keep · esc clear ", ""]
         return [f" ⏎ open · esc back · {route} · v view · t theme · s settings · ? keys · ⇧Q quit ",
@@ -1711,6 +1724,9 @@ class App:
         if c.kind == "layout":
             title, lines, yes = "herdr-ai", ["This tab has no herdr-ai layout yet.",
                                              f"Lay herdr-ai out here, in {where}?"], "Lay out"
+        elif c.kind == "rex":
+            title, lines, yes = "rexai", ["This tab has no rexai agents yet.",
+                                          f"Open a rexai workbench in {where}?"], "Open rexai"
         else:
             title, lines, yes = "herdr-ai", ["fs is not running inside herdr.",
                                              f"Open a herdr-ai workspace in {where}?"], "Open herdr-ai"
@@ -1844,8 +1860,8 @@ class App:
     def choose_panel(self):
         if self.routing:
             self.say("agents are still moving", WARN)
-        elif not inside_herdr():
-            self.say("panel assignment needs an existing herdr-ai tab", WARN, 6)
+        elif not workbench():
+            self.say("panel assignment needs an existing herdr-ai or rexai tab", WARN, 6)
         else:
             self.assignment_target, self.screen = self.route_target(), "assign"
         self.tab_until = 0.0
@@ -1857,28 +1873,30 @@ class App:
         self.route(panel=panel, target=target)
 
     def route(self, panel=None, target=None):
-        """Shift+Enter: herdr-ai's refresh in the selected folder, so every agent on this tab
+        """Shift+Enter: herdr-ai's or rexai's refresh in the selected folder, so every agent on this tab
         restarts there (idle ones keep their conversations when the provider allows)."""
         target = target if target is not None else self.route_target()
         self.sweep_at = time.monotonic()
-        if not inside_herdr():
+        bench = workbench()
+        if not bench:
             self.confirm, self.screen = Confirm("herdr", target), "confirm"
             return
+        name, script = bench
         if self.routing:
             self.say("agents are still moving", WARN)
             return
-        job = {"target": target, "started": time.monotonic(), "result": None, "panel": panel}
+        job = {"target": target, "started": time.monotonic(), "result": None, "panel": panel, "name": name}
         self.routing = job
 
         def run():
             try:
                 args = ["--assign-panel", str(panel)] if panel is not None else ["--refresh"]
-                out = subprocess.run([sys.executable, str(HERDR_AI), *args], cwd=str(target),
+                out = subprocess.run([sys.executable, str(script), *args], cwd=str(target),
                                      stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                      encoding="utf-8", errors="replace", timeout=180)
                 job["result"] = (out.returncode, (out.stdout or "") + (out.stderr or ""))
             except (OSError, subprocess.SubprocessError) as exc:
-                job["result"] = (1, f"herdr-ai: {exc}")
+                job["result"] = (1, f"{name}: {exc}")
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -1889,14 +1907,14 @@ class App:
             return
         self.routing = None
         code, output = job["result"]
-        target = job["target"]
+        target, name = job["target"], job.get("name", "herdr-ai")
         lines = [l.strip() for l in output.splitlines() if l.strip()]
         if code == 3 and job.get("panel") is None:
-            self.confirm, self.screen = Confirm("layout", target), "confirm"
+            self.confirm, self.screen = Confirm("rex" if name == "rexai" else "layout", target), "confirm"
             return
         if code:
-            last = lines[-1] if lines else f"herdr-ai exited with {code}"
-            self.say(last.replace("herdr-ai: ", "", 1), HOT, 8)
+            last = lines[-1] if lines else f"{name} exited with {code}"
+            self.say(last.replace(f"{name}: ", "", 1), HOT, 8)
             return
         if job.get("panel") is not None:
             self.say(f"✓ panel {job['panel']} assigned to {target.name or target}", OK, 6)
@@ -1929,11 +1947,13 @@ class App:
     def confirmed(self):
         c = self.confirm
         self.confirm, self.screen = None, "browse"
-        argv = [sys.executable, str(HERDR_AI)] + (["--no-fs"] if c.kind == "layout" else [])
+        name, script, extra = {"layout": ("herdr-ai", HERDR_AI, ["--no-fs"]),
+                               "rex": ("rexai", REX_AI, ["--from-fs"])}.get(c.kind, ("herdr-ai", HERDR_AI, []))
+        argv = [sys.executable, str(script), *extra]
         code = self.run_foreground(argv, c.target)
         if code == 0 and c.kind == "layout" and c.target != self.cwd:
             self.go(c.target)
-        self.say("herdr-ai finished" if code == 0 else f"herdr-ai exited with {code}", OK if code == 0 else WARN)
+        self.say(f"{name} finished" if code == 0 else f"{name} exited with {code}", OK if code == 0 else WARN)
 
     def open_entry(self, how=None):
         entry = self.selected()
@@ -2408,7 +2428,7 @@ class App:
 
 
 def summarize(lines, target):
-    """herdr-ai's refresh report in one line: who moved, who kept running."""
+    """herdr-ai's or rexai's refresh report in one line: who moved, who kept running."""
     where = target.name or str(target)
     kept = [l for l in lines if "kept " in l]
     moved = next((l for l in lines if "refreshed " in l), None)

@@ -57,7 +57,7 @@ class Base(unittest.TestCase):
                         patch.dict(os.environ, {"AGENT_PICKER_STATE_HOME": str(self.root / "state")})):
             patcher.start()
             self.addCleanup(patcher.stop)
-        for key in ("HERDR_ENV", "HERDR_PANE_ID"):
+        for key in ("HERDR_ENV", "HERDR_PANE_ID", "REX_SESSION", "REX_BLOCK"):
             if key in os.environ:
                 patcher = patch.dict(os.environ)
                 patcher.start()
@@ -527,6 +527,50 @@ class RouteTests(Base):
         app, _ = self.run_route(1, "herdr-ai: this tab's Codex lead pane is gone; run herdr-reset\n")
         self.assertEqual(app.cwd, self.tree)
         self.assertIn("lead pane is gone", app.toast[0])
+
+    REX = {"REX_SESSION": "session:s", "REX_BLOCK": "block:b"}
+
+    def test_inside_rex_shift_enter_moves_the_tabs_rexai_agents(self):
+        with patch.dict(os.environ, self.REX):
+            app, calls = self.run_route(0, "rexai: kept panel 2 (block:1) running: working\n"
+                                           "rexai: refreshed panel 1, panel 3 in /x\n", inside=False)
+            self.assertIn("move all", app.hints()[0])
+        self.assertEqual(calls[0][0][1:], [str(fsb.REX_AI), "--refresh"])
+        self.assertEqual(calls[0][1]["cwd"], str(self.tree / "alpha"))
+        self.assertEqual(app.cwd, self.tree / "alpha")
+        self.assertEqual(app.toast[0], "✓ 2 agents now in alpha · 1 kept running")
+
+    def test_inside_rex_tab_enter_assigns_one_panel(self):
+        app = self.app()
+        with patch.dict(os.environ, self.REX):
+            app.handle("\t")
+            app.handle("\r")
+            self.assertEqual(app.screen, "assign")
+            with patch.object(fsb.subprocess, "run", return_value=SimpleNamespace(
+                    returncode=1, stdout="", stderr="rexai: panel 2 was not moved\n")) as run:
+                app.handle("2")
+                deadline = time.monotonic() + 5
+                while app.routing["result"] is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                app.routed()
+        self.assertEqual(run.call_args.args[0][1:], [str(fsb.REX_AI), "--assign-panel", "2"])
+        self.assertEqual(app.toast[0], "panel 2 was not moved")
+
+    def test_a_rex_tab_without_agents_offers_rexai(self):
+        with patch.dict(os.environ, self.REX):
+            app, _ = self.run_route(3, "rexai: this tab has no rexai agents\n", inside=False)
+        self.assertEqual((app.screen, app.confirm.kind), ("confirm", "rex"))
+        self.assertIn("rexai workbench", "\n".join(self.draw(app, 100, 16)))
+        with patch.object(fsb.App, "run_foreground", lambda self, argv, cwd: self.ran.append((argv, cwd)) or 0):
+            app.ran = []
+            app.confirm.choice = 0
+            app.handle("\r")
+        self.assertEqual(app.ran[0][0][1:], [str(fsb.REX_AI), "--from-fs"])
+
+    def test_herdr_inside_a_rex_pane_still_uses_herdr_ai(self):
+        with patch.dict(os.environ, self.REX):
+            _, calls = self.run_route(0, "herdr-ai: refreshed claude in /x\n")
+        self.assertEqual(calls[0][0][1:], [str(fsb.HERDR_AI), "--refresh"])
 
     def test_outside_herdr_it_asks_before_opening_a_workspace(self):
         app, calls = self.run_route(0, "", inside=False)

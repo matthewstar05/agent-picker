@@ -558,15 +558,17 @@ def refresh_line(pane, details, info, role, commands, cwd):
     return None
 
 
-def route(herdr, cwd, recorded, everything, commands=PANES, preserve_context=False):
+def route(herdr, cwd, recorded, everything, commands=PANES, preserve_context=False, where=None):
     """Restart agents on the caller's tab in cwd. recorded maps herdr-ai roles to
     pane ids, and commands maps those roles to picker arguments; everything also
-    takes any other pane herdr sees an agent in."""
+    takes any other pane herdr sees an agent in. where is the caller's (pane,
+    workspace, tab) when it is not the Herdr pane in the environment."""
     if preserve_context and os.environ.get("HERDR_AI_DRY", "0") == "1":
         print("herdr-ai: dry refresh keeps existing panes running")
         return []
-    me = os.environ.get("HERDR_PANE_ID")
-    live = herdr.tab_panes(os.environ["HERDR_WORKSPACE_ID"], os.environ["HERDR_TAB_ID"])
+    me, workspace, tab = where or (os.environ.get("HERDR_PANE_ID"), os.environ["HERDR_WORKSPACE_ID"],
+                                   os.environ["HERDR_TAB_ID"])
+    live = herdr.tab_panes(workspace, tab)
     by_pane = {pane: role for role, pane in recorded.items()}
     plan = {}
     checks = {}
@@ -615,7 +617,7 @@ def route(herdr, cwd, recorded, everything, commands=PANES, preserve_context=Fal
     if preserve_context and checks:
         # A prompt, /new, provider switch, or pane replacement after planning
         # must not result in stopping a different job or resuming its old ID.
-        current = herdr.tab_panes(os.environ["HERDR_WORKSPACE_ID"], os.environ["HERDR_TAB_ID"])
+        current = herdr.tab_panes(workspace, tab)
         for pane, expected in checks.copy().items():
             details = current.get(pane, {})
             process = herdr.process_info(pane) if details else {}
