@@ -119,7 +119,10 @@ FOLLOW = preferences.Setting(
 TINT = preferences.Setting(
     "bloom.tint", _SECTION, "Theme tint", [True, False], True, names=_ON_OFF,
     hint="Backgrounds lean toward the theme's first color. brand, rainbow and mono get black and white.")
-SETTINGS = (ENABLED, COLORS, SCENE, DIM, SIDE, SHIFT, FOLLOW, TINT)
+REX_TEXT = preferences.Setting(
+    "bloom.rex_text", _SECTION, "Rex text", ["theme", "white"], "theme",
+    hint="In Rex, white text takes the color fs labels folders with in this theme, or stays white.")
+SETTINGS = (ENABLED, COLORS, SCENE, DIM, SIDE, SHIFT, FOLLOW, TINT, REX_TEXT)
 
 
 def register():
@@ -581,7 +584,8 @@ def status():
         _ON_OFF[bool(preferences.get(TINT.key))]))
     if ghostty:
         lines.append(f"  Ghostty config: {ghostty}")
-    return lines
+    import rex_theme   # imports this module
+    return lines + rex_theme.status()
 
 
 def command(args):

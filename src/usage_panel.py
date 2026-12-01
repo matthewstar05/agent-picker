@@ -625,6 +625,17 @@ def watch_sessions(stop):
             keep_awake.tick()   # looks at the agents itself, at most every few seconds
         except Exception:
             pass
+        if os.environ.get("REX_BLOCK"):
+            try:
+                import rex_theme   # Rex's theme follows Bloom's colors, as Ghostty's does
+                stamp = os.stat(rex_theme.__file__).st_mtime_ns
+                if stamp != getattr(rex_theme, "_loaded", stamp):
+                    import importlib   # an update replaced the file: an open panel takes it up
+                    importlib.reload(rex_theme)
+                rex_theme._loaded = stamp
+                rex_theme.sync()
+            except Exception:
+                pass
         stop.wait(2)
 
 
