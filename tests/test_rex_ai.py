@@ -61,7 +61,7 @@ class RexAiTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(self.state.cleanup)
 
-    def run_main(self, rex, argv=(), env=None, tty=False):
+    def run_main(self, rex, argv=(), env=None, tty=False, *, in_place_only=False):
         env = {"REXAI_DRY": "0", **(env or {})}
         with mock.patch.dict(os.environ, env, clear=False), \
                 mock.patch.object(rex_ai, "browser_wanted", return_value=False), \
@@ -72,7 +72,7 @@ class RexAiTests(unittest.TestCase):
             for name in ("REX_SESSION", "REX_BLOCK"):
                 if name not in (env or {}):
                     os.environ.pop(name, None)
-            return rex_ai.main(list(argv), rex, "/work/proj")
+            return rex_ai.main(list(argv), rex, "/work/proj", in_place_only=in_place_only)
 
     def test_builds_standard_with_equal_agent_columns(self):
         rex = FakeRex()
@@ -191,7 +191,8 @@ class RexAiTests(unittest.TestCase):
 
     def test_single_pane_tab_moves_its_pane_into_the_finished_layout(self):
         rex = FakeRex(windows(["block:me"]))
-        self.run_main(rex, env={"REX_SESSION": "session:s", "REX_BLOCK": "block:me"}, tty=True)
+        self.assertEqual(self.run_main(rex, env={"REX_SESSION": "session:s", "REX_BLOCK": "block:me"},
+                                       tty=True, in_place_only=True), 0)
         order = [c[:2] for c in rex.calls]
         self.assertIn(("swap", "-s"), order)
         self.assertIn(("swap", "-s", "session:s", "block:me", "block:root"), rex.calls)
@@ -199,6 +200,13 @@ class RexAiTests(unittest.TestCase):
         self.assertLess(order.index(("swap", "-s")), order.index(("focus", "-s")))
         self.assertLess(order.index(("focus", "-s")), order.index(("window", "close")))
         self.assertEqual(self.spawned.call_args[0][2]["terminal"], "block:me")
+
+    def test_in_place_only_leaves_a_split_tab_alone(self):
+        rex = FakeRex(windows(["block:me", "block:other"]))
+        self.assertIsNone(self.run_main(rex, env={"REX_SESSION": "session:s", "REX_BLOCK": "block:me"},
+                                        tty=True, in_place_only=True))
+        self.assertEqual(rex.calls, [("whoami",), ("session", "inspect", "session:s")])
+        self.assertFalse(rex.splits)
 
     def test_fs_row_is_fitted_after_the_layout(self):
         rex = FakeRex()

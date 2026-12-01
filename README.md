@@ -31,7 +31,7 @@ It downloads the release bundle for your computer, checks it against the release
 
 Run from a terminal, the macOS installer then opens the workspace right away, zooming a small Terminal.app window to fill the screen (`AGENT_PICKER_NO_OPEN=1` skips this), and it turns off Herdr's first-run welcome screen. Grok Bot is listed only on a Mac with the Grok Bot app installed.
 
-After this install a bare `agent` opens Herdr in the Standard layout with an agent selector in each of the five agent panes, the usage panel, and the file browser. Running it again in the same folder returns to that workspace. `agent --picker-select` opens only the selector, and **agent runs** on the General settings page switches a bare `agent` back to it. Inside a Herdr pane, and with any arguments, `agent` is the selector as before.
+After this install a bare `agent` in a terminal outside Herdr and Rex opens Herdr in the Standard layout with an agent selector in each of the five agent panes, the usage panel, and the file browser. Running it again in the same folder returns to that workspace. `agent --picker-select` opens only the selector, and **agent runs** on the General settings page switches a bare `agent` back to it. Inside a Herdr pane, and with any arguments, `agent` is the selector as before.
 
 To work on the code instead, clone the repository as described below.
 
@@ -244,6 +244,8 @@ To switch a tab between Standard and a team, to a different team, or between sys
 Rerouting stops the agents, so unsaved conversation state in them is lost. herdr-ai remembers each tab's panes in `herdr-ai-tabs.json` in the local state directory.
 
 ## rexai
+
+In a Rex tab with a single pane, bare `agent` starts `rexai` in that tab. In a split tab, including an existing RexAI workbench, it opens the agent selector in the current pane. Use `agent --picker-select` to skip workspace launch from a single pane.
 
 `rexai` lays out herdr-ai's Standard workbench in [Rex](https://www.superlogical.com/rex) instead of Herdr: Antigravity, Codex, the agent selector and Cursor or Kiro in an even 2x2 grid, Claude over a slightly shorter usage panel on the right in a column of the same width, and `fs` in icon view along the bottom, 9 rows tall whatever the window's height so its icons show whole. Then it zooms some panes' text by the steps in `ZOOM` (`src/rex_ai.py`), counted from Rex's terminal font size; this needs Remote Control on in Rex's Settings under General, and is skipped without it. Every pane starts in the directory you run it from. Quitting an agent reopens the selector in its pane, and Esc there leaves the pane's shell. The usage panel shows a card only for the providers open on that tab, as in Herdr, and animates a provider's card while its agent tells Rex it is working; its Universal display setting widens that to the Rex session or every session. rexai builds the tab out of sight and shows it finished, so Rex's Autobalance Splits never evens it out, and the pane you ran it from moves into it.
 

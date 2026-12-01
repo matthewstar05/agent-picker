@@ -103,7 +103,8 @@ class AgentCommandTests(Folder):
                 patch.object(agent_picker.sys.stdout, "isatty", return_value=interactive))
 
     def test_a_bare_agent_opens_the_workspace_only_when_set_to(self):
-        outside = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_")}
+        outside = {k: v for k, v in os.environ.items()
+                   if not k.startswith(("HERDR_", "REX_")) and k != "TERM_PROGRAM"}
         a, b = self.terminal()
         with a, b, patch.dict(os.environ, outside, clear=True):
             self.assertFalse(agent_picker.opens_workspace([]))               # the selector stays the default

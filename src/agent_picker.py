@@ -36,6 +36,7 @@ import grokbot_where
 import model_catalog
 import preferences
 import provider_defaults
+import rex_status
 import usage_cache
 from platform_runtime import Terminal, launch, resolve_argv, state_dir
 from herdr_visibility import Visibility
@@ -178,8 +179,8 @@ VISIBILITY = preferences.register(preferences.Page(
     summary=visibility_summary))
 RUNS = preferences.register(preferences.Setting(
     "agent.opens", "General", "agent runs", ["selector", "workspace"], "selector",
-    hint="What a bare agent command opens outside Herdr: this selector, or Herdr with a selector "
-         "in each of the five agent panes. agent --picker-select always opens the selector.",
+    hint="What a bare agent command opens outside Herdr and Rex. The Herdr workspace puts a "
+         "selector in each of its five agent panes. agent --picker-select skips workspace launch.",
     names={"selector": "agent selector", "workspace": "Herdr workspace"}))
 MOUSE = preferences.register(preferences.Setting(
     "selector.mouse", "General", "Selector mouse", [True, False], True,
@@ -1671,14 +1672,15 @@ def print_launch_banner(agent):
     print("\n" + "\n".join(lines) + "\n", flush=True)
 
 
+def bare_terminal_command(args, returning):
+    return (not (args or returning or os.environ.get("HERDR_ENV") == "1")
+            and sys.stdin.isatty() and sys.stdout.isatty())
+
+
 def opens_workspace(args, returning=False):
-    """Whether this run is a bare `agent` that should open the Herdr workspace:
-    set to, typed at a terminal, and not already inside a Herdr pane."""
-    if args or returning or os.environ.get("HERDR_ENV") == "1":
-        return False
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        return False
-    return preferences.get(RUNS.key) == "workspace"
+    """Whether a bare `agent` should open the Herdr workspace."""
+    return (bare_terminal_command(args, returning) and not rex_status.inside_rex()
+            and preferences.get(RUNS.key) == "workspace")
 
 
 def main():
@@ -1694,8 +1696,15 @@ def main():
         import session_refresh
         argv = session_refresh.decode(args[1])
         return launch_and_return(argv) if returning else launch(argv)
+    start = None
     if args[:1] == ["--picker-select"]:
         args = args[1:]
+    elif bare_terminal_command(args, returning) and rex_status.inside_rex():
+        import rex_ai
+        opened = rex_ai.main([], in_place_only=True)
+        if opened is not None:
+            return opened
+        start = "agents"
     elif opens_workspace(args, returning):
         import herdr_ai
         opened = herdr_ai.agent_workspace()
@@ -1725,7 +1734,7 @@ def main():
         print("agent --picker-launch NAME --picker-solo  launch with herdr-ai's usage and handoff rules")
         print("agent --picker-usage --picker-only NAMES  the usage panel for these providers (comma separated)")
         print("agent --picker-priority               explain the Cursor/Kiro workbench choice")
-        print("agent --picker-select                 open the selector even when agent runs the Herdr workspace")
+        print("agent --picker-select                 skip automatic workspace launch")
         print("agent --picker-update                 fast-forward this Git checkout")
         print("agent --picker-doctor                 show paths and launch profiles")
         print("agent --picker-catalog                every known CLI, its colors, and whether it is installed")
@@ -1753,7 +1762,7 @@ def main():
             raise ValueError(f"Unknown provider: {args[1]}")
         args = args[2:]
     else:
-        start, only = None, None
+        only = None
         if args[:1] == ["--picker-connect"]:
             start, args = "connections", args[1:]
         if args[:1] == ["--picker-usage"]:
@@ -1805,7 +1814,6 @@ def main():
     argv = system_prompts.prepare(agent, argv + args)
     import claude_ultracode
     argv = claude_ultracode.prepare(agent, argv)
-    import rex_status
     argv, rex_app = rex_status.prepare(agent, argv)
     save_last(index)
     defaults = provider_defaults.current(agent)

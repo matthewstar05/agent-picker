@@ -404,7 +404,7 @@ def window_blocks(rex, session, window):
     return []
 
 
-def main(argv=None, rex=None, cwd=None):
+def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__.strip())
@@ -420,12 +420,13 @@ def main(argv=None, rex=None, cwd=None):
     if rex is None:
         binary = find_rex()
         if not binary:
+            if in_place_only:
+                return None
             sys.exit("rexai: rex not found; open Rex once, or set REX_BIN_PATH")
         rex = Rex(binary)
     cwd = cwd or os.getcwd()
     label = argv[0] if argv else (Path(cwd).name or "home")
     commands = SELECTORS if selectors else PANES
-    fs = browser_wanted(no_fs)
 
     session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
     here = None
@@ -438,6 +439,9 @@ def main(argv=None, rex=None, cwd=None):
         except RuntimeError:
             session = None
     in_place = bool(here) and sys.stdin.isatty() and sys.stdout.isatty()
+    if in_place_only and not in_place:
+        return None
+    fs = browser_wanted(no_fs)
 
     # Build in a tab no app shows yet: Rex's Autobalance Splits evens out a
     # tab as panes open in it on screen, which would show every pane jumping
