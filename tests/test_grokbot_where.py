@@ -57,7 +57,7 @@ class WhereTests(unittest.TestCase):
         (repo / "notes.md").write_text("draft")
         text = self.sent_prompt(where.AUTO, repo)
         self.assertIn("Choose where to do this request", text)
-        self.assertIn("then commit and push", text)
+        self.assertIn("Commit and push when authorized", text)
         self.assertIn('"https://github.com/me/MSQE_Stuff.git"', text)
         self.assertNotIn("secret", text)
         self.assertIn("uncommitted local changes (1 paths)", text)
@@ -89,6 +89,43 @@ class WhereTests(unittest.TestCase):
             self.assertIsNone(cli.machine_for(FakeGateway(), None, where.AUTO, None, output))
             with self.assertRaises(cli.GrokError):
                 cli.machine_for(FakeGateway(), None, where.LOCAL, None, output)
+            with self.assertRaises(cli.GrokError):
+                cli.machine_for(FakeGateway(), "explicit-mac", where.AUTO, None, output)
+
+    def test_pending_local_turn_can_be_observed_while_the_mac_is_offline(self):
+        session = {"machine": "local", "machine_label": "Test Mac", "pending": {"nonce": "n"}}
+        with patch.object(cli, "connect_machine") as connect:
+            machine = cli.machine_for(FakeGateway(), "local", where.LOCAL, session, cli.Output("json"))
+        connect.assert_not_called()
+        self.assertEqual(machine["machineId"], "local")
+
+    def test_next_local_turn_rechecks_the_saved_machine_before_sending(self):
+        gateway = FakeGateway()
+        conversation = cli.Conversation(gateway, cli.Output("json"), self.root, MACHINE, timeout=1, poll=0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            conversation.turn("read the README")
+        with patch.object(cli, "connect_machine", side_effect=cli.GrokError("Mac offline")) as connect:
+            with self.assertRaisesRegex(cli.GrokError, "Mac offline"):
+                conversation.turn("check Apple Calendar")
+        connect.assert_called_once_with(gateway, MACHINE["machineId"])
+        self.assertEqual(len(gateway.sent), 1)
+        self.assertIsNone(conversation.session["pending"])
+
+    def test_prompts_route_calendar_and_local_mcp_by_tool_availability(self):
+        for mode in (where.AUTO, where.LOCAL):
+            with self.subTest(mode=mode):
+                text = self.sent_prompt(mode)
+                self.assertIn("already connected Grok Bot app", text)
+                self.assertIn("For Apple Calendar, use the Mac's native Calendar tools", text)
+                self.assertIn("iMCP on this Mac is the fallback", text)
+                self.assertIn("gbot codex send --wait --expected-cwd", text)
+                self.assertIn("Honor all approval requests", text)
+        cloud = cli.Conversation(FakeGateway(), cli.Output("json"), self.root)
+        cloud.session = {"machine": None, "where": where.CLOUD}
+        text = cloud.prompt("check my calendar", "nonce")
+        self.assertIn("Google Calendar", text)
+        self.assertIn("this conversation needs the Mac", text)
+        self.assertNotIn("gbot codex", text)
 
     def test_setting_is_in_every_settings_screen_and_the_picker_line(self):
         import agent_picker as ap

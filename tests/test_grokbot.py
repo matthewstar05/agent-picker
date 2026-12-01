@@ -90,7 +90,7 @@ class GrokBotTests(unittest.TestCase):
         self.assertEqual(result["result"], "Verified.")
         self.assertEqual(self.gateway.sent[0][3], "local")
         self.assertIn(json.dumps(str(self.root)), self.gateway.sent[0][1])
-        self.assertIn("Do not launch another AI CLI", self.gateway.sent[0][1])
+        self.assertIn("If a required MCP tool is only configured in a local CLI", self.gateway.sent[0][1])
         saved = sessions.load(BOT)
         self.assertIsNone(saved["pending"])
         self.assertEqual(saved["messages"][-1]["user"], "Fix the tests")

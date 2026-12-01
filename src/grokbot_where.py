@@ -19,6 +19,24 @@ WHERE = preferences.Setting(
     names={LOCAL: "this Mac", AUTO: "auto · by request", CLOUD: "cloud computer"})
 DETAIL = {LOCAL: "local machine tools", AUTO: "local or cloud by request", CLOUD: "cloud computer"}
 
+CLOUD_TOOLS = (
+    "Use an already connected Grok Bot app or MCP connector for hosted services, such as Google Calendar or GitHub. "
+    "Use the calendar or account the user specified. If ambiguous, identify the intended calendar before writing. "
+    "Use the connector's normal approvals and read back any changes."
+)
+
+LOCAL_TOOLS = (
+    CLOUD_TOOLS + " For Apple Calendar, use the Mac's native Calendar tools when available; iMCP on this Mac is the fallback. "
+    "For other Mac-only tools, prefer Grok Bot's native tools and machine-targeted Shell. If a required MCP tool is only "
+    "configured in a local CLI, run that CLI on the selected machine using its existing permissions. If no CLI was named, "
+    "use the installed gbot Codex bridge when available. Run `gbot codex status --json` in the Mac's login shell, "
+    "create a fresh scoped thread with `gbot codex new --cwd <workspace> --json`, and use `gbot codex send --wait "
+    "--expected-cwd <workspace> --json <thread-id> -- <task>` for only the work that needs that MCP. Honor all approval "
+    "requests and denials, and verify the actual result. If the receipt is uncertain or the turn is pending, use `gbot codex wait` "
+    "with the returned thread and turn IDs or inspect the existing thread before attempting another action. "
+    "If local tools are unavailable, report which tool and machine were blocked. "
+)
+
 
 def detail(agent):
     """Grok Bot's picker line, which names the current mode."""
@@ -67,14 +85,14 @@ def auto_location(machine, cwd):
             "You can work on the user's registered machine " + json.dumps(machine) + " with the native machine-targeted Shell tool, "
             "in " + json.dumps(cwd) + ", or on your own cloud computer. " + repo_facts(cwd) + " "
             "Use the cloud computer for computation, research, and changes to a project that lives entirely in its GitHub repository: "
-            "clone or pull the remote there, follow the repository's AGENTS.md, make and verify the change, then commit and push. "
-            "Do not edit the local checkout for that work; tell the user the pushed commit so they can pull it. "
+            "clone or pull the remote there, follow the repository's AGENTS.md, and verify the work. "
+            "Commit and push when authorized and report the resulting commit. Keep that work in the cloud checkout. "
             "Use the local machine when the request needs anything only that machine has: uncommitted or unpushed changes, "
             "files outside the repository, installed apps, browsers, devices, local services or credentials, "
             "or a result that must appear on that machine. "
-            "If the cloud computer cannot clone or push the repository, do the work on the local machine instead. "
+            "If the cloud computer cannot reach the repository, the local machine can work in its existing checkout when available. "
             "On the local machine, read the project's AGENTS.md, preserve existing changes, and use Grok Bot's native local "
-            "execution policy and approval cards. Do not launch another AI CLI to do this task. ")
+            "execution policy and approval cards. " + LOCAL_TOOLS)
 
 
 class Menu:

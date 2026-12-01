@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 from grokbot_gateway import TRANSCRIPT_TAIL, Gateway, GrokError, entry_text, request_id
 from grokbot_goal import Goal
@@ -68,7 +69,7 @@ ROSTER_EVERY = 8
 # bot has been idle this long with no new transcript entries, its last reply is the answer.
 IDLE_FINISH = 90
 
-# Reverse-engineering requests get REA's local CLI; Grok Bot cannot attach a local MCP server.
+# Point reverse-engineering requests to REA on the selected desktop.
 REVERSE = re.compile(r"\brevers(?:e|ing)[- ]?engineer|\bdecompil|\bdisassembl|\bREA\b", re.I)
 REA_HINT = ("For this reverse-engineering task, use the REA CLI on that machine (`rea --help`, `rea <command> --json`) "
             "and follow ~/.agents/skills/reverse-engineer-anything/SKILL.md. ")
@@ -149,15 +150,28 @@ def route_line(route, color=True, width=None):
                      for i, parts in enumerate(lines))
 
 
+def machine_name(name):
+    """Compare a display label with the spacing and punctuation used in hostnames."""
+    name = unicodedata.normalize("NFC", str(name)).casefold().strip().rstrip(".")
+    name = name.removesuffix(".local")
+    name = name.replace("’", "").replace("'", "")
+    return re.sub(r"[\s-]+", "-", name)
+
+
 def this_mac(machine):
-    names = {socket.gethostname().lower(), socket.getfqdn().lower()}
-    names |= {n.rsplit(".local", 1)[0] for n in names}
-    label = str(machine.get("label", "")).lower()
-    return label in names or label.rsplit(".local", 1)[0] in names
+    label = machine_name(machine.get("label", ""))
+    return bool(label and label in {machine_name(socket.gethostname()), machine_name(socket.getfqdn())})
+
+
+def desktops(machines):
+    return [m for m in machines if m.get("kind", "desktop") not in ("ios", "android")]
+
+
+LOCAL_DISABLED = "Grok Bot local execution is disabled for this machine. Change it in Grok Bot settings before starting local work."
 
 
 def select_machine(machines, requested=None):
-    rows = [m for m in machines if m.get("connected") and m.get("kind", "desktop") not in ("ios", "android")]
+    rows = [m for m in desktops(machines) if m.get("connected")]
     if requested:
         rows = [m for m in rows if m.get("machineId") == requested or m.get("label") == requested]
     else:
@@ -165,7 +179,7 @@ def select_machine(machines, requested=None):
     if len(rows) != 1:
         raise GrokError("No unique connected machine. Open Grok Bot on this Mac; use grokbot machines and --machine ID to select it.")
     if rows[0].get("localToolPermission") == "never":
-        raise GrokError("Grok Bot local execution is disabled for this machine. Change it in Grok Bot's settings before starting local work.")
+        raise GrokError(LOCAL_DISABLED)
     return rows[0]
 
 
@@ -233,11 +247,14 @@ def connect_machine(gateway, requested=None, wait=30, poll=1.5, app=APP, opener=
     try:
         return select_machine(machines, requested)
     except GrokError as exc:
-        mine = [m for m in machines if this_mac(m) and not m.get("connected")
+        mine = [m for m in desktops(machines) if this_mac(m) and not m.get("connected")
                 and (not requested or requested in (m.get("machineId"), m.get("label")))]
-        if not mine or sys.platform != "darwin" or not Path(app).exists():
+        if len(mine) == 1 and mine[0].get("localToolPermission") == "never":
+            raise GrokError(LOCAL_DISABLED) from None
+        if len(mine) != 1 or sys.platform != "darwin" or not Path(app).exists():
             raise
         error = exc
+    target = mine[0]["machineId"]
     if running(app):
         print("Waiting for Grok Bot to connect this Mac...", file=sys.stderr, flush=True)
     else:
@@ -248,7 +265,7 @@ def connect_machine(gateway, requested=None, wait=30, poll=1.5, app=APP, opener=
     while time.monotonic() < deadline:
         time.sleep(poll)
         try:
-            return select_machine(gateway.machines(), requested)
+            return select_machine(gateway.machines(), target)
         except GrokError as exc:
             error = exc
     raise error
@@ -394,10 +411,12 @@ class Conversation:
                     "Every filesystem read, edit, and command for this task must run on that machine, in " + json.dumps(self.cwd) + ". "
                     "The cloud computer /home/box is a different machine; do not create a substitute project there. "
                     "Read the project's AGENTS.md and preserve existing changes. "
-                    "Use Grok Bot's native local execution policy and approval cards. Do not launch another AI CLI to do this task. "
+                    + where.LOCAL_TOOLS
                     if machine else "Work on your cloud computer. This session has no local machine access selected. ")
         if machine and self.session.get("where") == where.AUTO:
             location = where.auto_location(machine, self.cwd)
+        elif not machine:
+            location += where.CLOUD_TOOLS + " For Apple Calendar or another Mac-only service, report that this conversation needs the Mac. "
         if machine and REVERSE.search(text):
             location += REA_HINT
         system = self.session.get("system")
@@ -423,6 +442,8 @@ class Conversation:
             if not self.session.get("pending"):
                 if not text:
                     return
+                if self.session.get("machine"):
+                    self.machine = connect_machine(self.gateway, self.session["machine"])
                 remote = self.gateway.agent(self.session["id"])
                 if not remote:
                     raise GrokError("This bot no longer exists. Start a new CLI session.")
@@ -743,10 +764,13 @@ def choose_where(args, session):
 
 def machine_for(gateway, requested, mode, session, output):
     """The Mac for local or auto work. A new auto conversation falls back to the cloud when the Mac is offline."""
+    if session and session.get("pending") and session.get("machine") and requested == session["machine"]:
+        # A submitted turn can still be watched without a connected desktop. Recheck on the next new turn.
+        return {"machineId": requested, "label": session.get("machine_label"), "localToolPermission": "check on next turn"}
     try:
         return connect_machine(gateway, requested)
     except GrokError as exc:
-        if mode != where.AUTO or session:
+        if mode != where.AUTO or session or requested:
             raise
         output.event({"type": "notice", "text": clean(str(exc)) + " Working on the cloud computer instead."})
         return None
@@ -1035,9 +1059,10 @@ def main(argv=None):
         goal = Goal((session or {}).get("goal"))
 
         def hint():
+            current = conversation.machine
             return ("Grok Bot · Auto" + (" · " + goal.status() if goal.text else ""),
-                    ("Cloud" if machine is None else ("Auto" if conversation.where == where.AUTO else "Local")
-                     + " · " + machine.get("localToolPermission", "ask"))
+                    ("Cloud" if current is None else ("Auto" if conversation.where == where.AUTO else "Local")
+                     + " · " + current.get("localToolPermission", "ask"))
                     + (" · bypass permissions" if args.bypass else ""))
 
         def save_goal():
@@ -1134,15 +1159,16 @@ def main(argv=None):
                     print("New conversation. Your next task creates a separate bot.")
                 elif verb == "resume":
                     resumed = store.load(rest.strip() or None, str(cwd))
-                    machine = connect_machine(gateway, resumed["machine"]) if resumed.get("machine") else None
+                    mode = resumed.get("where") or (where.LOCAL if resumed.get("machine") else where.CLOUD)
+                    machine = None if mode == where.CLOUD else machine_for(gateway, resumed["machine"], mode, resumed, output)
                     conversation.session, conversation.machine = resumed, machine
-                    conversation.where = resumed.get("where") or (where.LOCAL if machine else where.CLOUD)
+                    conversation.where = mode
                     goal = Goal(resumed.get("goal"))
                     if conversation.session.get("pending"):
                         resume_working()
                     print("Resumed " + conversation.session["id"])
                 elif verb == "where":
-                    machine = switch_where(conversation, rest.strip(), gateway, machine, output)
+                    switch_where(conversation, rest.strip(), gateway, conversation.machine, output)
                 elif verb == "status":
                     print("Session: " + ((conversation.session or {}).get("id") or "new") + "\nWorkspace: " + str(cwd))
                 elif verb == "stop":

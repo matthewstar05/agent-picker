@@ -27,12 +27,12 @@ class Roster:
 
 
 class ConnectMachineTest(unittest.TestCase):
-    def connect(self, roster, requested=None, app_exists=True, running=False):
+    def connect(self, roster, requested=None, app_exists=True, running=False, hostname="test.local"):
         opened = []
         self.hidden = []
         with tempfile.TemporaryDirectory() as folder, \
-                patch.object(cli.socket, "gethostname", return_value="test.local"), \
-                patch.object(cli.socket, "getfqdn", return_value="test.local"), \
+                patch.object(cli.socket, "gethostname", return_value=hostname), \
+                patch.object(cli.socket, "getfqdn", return_value=hostname), \
                 patch.object(cli.sys, "platform", "darwin"), patch.object(cli.time, "sleep"), \
                 contextlib.redirect_stderr(io.StringIO()):
             app = Path(folder) / "Grok Bot.app"
@@ -75,6 +75,30 @@ class ConnectMachineTest(unittest.TestCase):
     def test_connected_mac_opens_nothing(self):
         machine, opened = self.connect(Roster([dict(MAC, connected=True)]))
         self.assertEqual((machine["machineId"], opened), ("local", []))
+
+    def test_display_label_matches_the_local_hostname(self):
+        row = dict(MAC, label="Jordan’s MacBook Pro 1025", connected=True)
+        machine, opened = self.connect(Roster([row]), hostname="Jordans-MacBook-Pro-1025.local")
+        self.assertEqual((machine, opened), (row, []))
+
+    def test_normalized_label_allows_background_reconnect(self):
+        row = dict(MAC, label="Jordans MacBook Pro 1025")
+        machine, opened = self.connect(Roster([row], after=1), hostname="Jordans-MacBook-Pro-1025.local")
+        self.assertEqual(machine["machineId"], row["machineId"])
+        self.assertEqual([argv[0] for argv in opened], ["hide", "open"])
+
+    def test_ambiguous_labels_do_not_start_the_app(self):
+        rows = [dict(MAC, label="test mac"), dict(MAC, machineId="other", label="test-mac.local")]
+        error, opened = self.connect(Roster(rows), hostname="test-mac.local")
+        self.assertIsInstance(error, GrokError)
+        self.assertEqual(opened, [])
+
+    def test_offline_mobile_and_disabled_desktop_do_not_start_the_app(self):
+        for row in (dict(MAC, kind="ios"), dict(MAC, localToolPermission="never")):
+            with self.subTest(row=row):
+                error, opened = self.connect(Roster([row]))
+                self.assertIsInstance(error, GrokError)
+                self.assertEqual(opened, [])
 
     def test_another_hosts_machine_never_opens_the_app(self):
         error, opened = self.connect(Roster([dict(MAC, label="someone-else.local")]))
