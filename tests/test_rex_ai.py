@@ -80,7 +80,7 @@ class RexAiTests(unittest.TestCase):
         side, grid = rex.splits
         self.assertEqual((side["anchor_id"], side["direction"], side["side"], side["ratio"]),
                          ("block:root", "horizontal", "after", 0.6667))
-        self.assertEqual(side["layout"]["split"]["ratio"], 0.72)
+        self.assertEqual(side["layout"]["split"]["ratio"], 0.5541)
         self.assertEqual((grid["direction"], grid["side"]), ("vertical", "before"))
         self.assertEqual(grid["ratio"], round(1 - (rex_ai.FS_ROWS + rex_ai.CHROME) / 74, 4))
         self.assertEqual(grid["layout"]["split"]["ratio"], 0.5)
@@ -103,14 +103,14 @@ class RexAiTests(unittest.TestCase):
                 self.assertEqual(renames, [("block", "rename", "-s", "session:new", "block:root", "fs")])
 
     def test_fs_keeps_its_rows_in_any_tab_height(self):
-        for rows, want in ((44, 0.6875), (100, 0.8558)):
+        for rows, want in ((44, 0.7292), (100, 0.875)):
             rex = FakeRex()
             rex.rows = rows
             self.run_main(rex)
             self.assertEqual(rex.splits[1]["ratio"], want)
 
     def test_drawn_tab_gets_every_border_back_and_fs_its_rows(self):
-        heights = iter([8, 8, 10, 11, 11, 11])
+        heights = iter([6, 6, 8, 9, 9, 9])
 
         class Drawn(FakeRex):
             def __call__(self, *args, json_out=True, parse=False):
@@ -185,7 +185,8 @@ class RexAiTests(unittest.TestCase):
         self.assertIn(("window", "new", "-s", "session:s", "proj", "-c", "/work/proj", "--focus=false"), rex.calls)
         self.assertEqual(rex.splits[0]["anchor_id"], "block:root")
         # Shown only once it is finished, so Autobalance never sees panes open.
-        self.assertEqual(rex.calls[-1], ("focus", "-s", "session:s", "window:new"))
+        self.assertEqual(rex.calls[-2:], [("focus", "-s", "session:s", "window:new"),
+                                          ("do", "session.select", "session_id=session:s", "window_id=window:new")])
         self.assertFalse(any(c[0] == "swap" for c in rex.calls))
 
     def test_single_pane_tab_moves_its_pane_into_the_finished_layout(self):
@@ -203,6 +204,58 @@ class RexAiTests(unittest.TestCase):
         rex = FakeRex()
         self.run_main(rex)
         self.spawned.assert_called_once()
+
+    def zoom(self, start="block:terminal", refuse=False, wander=None, stray=None, ok=False):
+        panes = {r: "block:" + r for r in ("agy", "picker", "codex", "cursor", "claude", "usage", "terminal")}
+
+        class App(FakeRex):
+            focus = start
+
+            def __call__(self, *args, **kwargs):
+                self.calls.append(args)
+                if args[:2] == ("session", "inspect"):
+                    return {"active_window_id": "w", "windows": [{"window_id": "w", "focused_block_id": self.focus}]}
+                if args[:2] == ("block", "call"):
+                    return {"rows": 20, "desired": [{}], "cell_height_px": 28 + self.zoomed.get(args[5], 0)}
+                if args[0] == "focus":
+                    self.focus = wander or args[-1]
+                if args[0] == "do" and refuse:
+                    raise RuntimeError("Turn on Remote Control")
+                if args[0] == "do" and "client.font" in args[-1]:
+                    # The app zooms its focused pane, whatever -b says.
+                    block = stray or self.focus
+                    self.zoomed[block] = self.zoomed.get(block, 0) + (1 if args[-1].endswith("increase") else -1)
+                return {}
+
+        rex = App()
+        rex.zoomed = {}
+        self.assertEqual(rex_ai.apply_zoom(rex, "session:s", panes, sleep=lambda _: None), ok)
+        return rex
+
+    def test_zoom_sets_each_panes_steps_and_restores_focus(self):
+        rex = self.zoom(ok=True)
+        self.assertEqual(rex.zoomed, {"block:" + r: n for r, n in rex_ai.ZOOM.items()})
+        self.assertEqual(rex.focus, "block:terminal")
+
+    def test_zoom_without_remote_control_moves_no_focus(self):
+        rex = self.zoom(refuse=True)
+        self.assertFalse(any(c[0] == "focus" for c in rex.calls))
+
+    def test_zoom_stops_outside_the_layout(self):
+        self.assertEqual(self.zoom(start="block:else").zoomed, {})
+        rex = self.zoom(wander="block:else")
+        self.assertEqual(rex.zoomed, {})
+        self.assertEqual(rex.focus, "block:else")   # the user's own move is left alone
+
+    def test_zoom_stops_after_one_step_lands_elsewhere(self):
+        self.assertEqual(self.zoom(stray="block:else").zoomed, {"block:else": -1})
+
+    def test_block_rect_finds_a_block_deep_in_the_second_half(self):
+        leaf = lambda name: {"block_id": name, "rect": [0, 0, 1, 0.5]}
+        tree = {"split": {"before": {"split": {"before": leaf("a"), "after": leaf("b")}}, "after": leaf("c")}}
+        rex = FakeRex([{"layers": [{"layout": tree}]}])
+        self.assertEqual(rex_ai.block_rect(rex, "s", "c"), [0, 0, 1, 0.5])
+        self.assertIsNone(rex_ai.block_rect(rex, "s", "missing"))
 
     def test_dry_run_types_nothing(self):
         rex = FakeRex()

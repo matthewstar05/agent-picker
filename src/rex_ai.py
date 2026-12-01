@@ -5,14 +5,16 @@
   | Antigravity  | Codex        |              |
   |              |              | Claude       |
   +--------------+--------------+              |
-  | agent        | Cursor/Kiro  |              |
-  | selector     |              +--------------+
-  +--------------+--------------+ usage        |
+  | agent        | Cursor/Kiro  +--------------+
+  | selector     |              | usage        |
+  +--------------+--------------+              |
   | terminal (fs browser)       |              |
   +-----------------------------+--------------+
 
-Every pane starts in the directory you run it from. The five agent columns
-are equal widths, with a short fs row and a short usage panel.
+Every pane starts in the directory you run it from. The three columns
+are equal widths, with a short fs row and Claude a little taller than usage
+in the right column. Some panes' text is zoomed (ZOOM), which Rex allows only with
+Remote Control on in its Settings, under General; otherwise it stays as is.
 The agents launch through this checkout's picker, so models, effort and
 permission flags follow your picker defaults, and quitting one reopens the
 selector in its pane. The terminal pane runs the fs file browser in icon view
@@ -61,13 +63,16 @@ AGENT_PANES = ("agy", "codex", "claude", "picker", "cursor")
 SELECTORS = {**{role: ["--picker-return"] for role in AGENT_PANES}, "usage": ["--picker-usage"]}
 
 # Each is the share kept by the left or upper part. Three equal columns, the
-# 2x2 agents in equal rows, and a usage panel a little over a quarter of the
-# right column, so Claude gets the rest of it. "terminal" is the fallback when
+# 2x2 agents in equal rows, and Claude a little over half of the right
+# column, above usage. "terminal" is the fallback when
 # the tab's height is unknown; otherwise the fs row gets FS_ROWS rows.
-SIZES = {"side": 0.6667, "usage": 0.72, "terminal": 0.85, "columns": 0.5, "rows": 0.5}
+SIZES = {"side": 0.6667, "usage": 0.5541, "terminal": 0.85, "columns": 0.5, "rows": 0.5}
 # fs's large icon tile is 7 rows (ring, icon, two name lines) inside its frame,
-# so 11 rows show it whole with a little room around it.
-FS_ROWS = 11
+# which 9 rows just hold.
+FS_ROWS = 9
+# Font steps from Rex's terminal font size, per pane; the rest stay at it.
+# Applied after the fs row is fitted, so FS_ROWS counts rows at that size.
+ZOOM = {"agy": -2, "codex": -2, "picker": -1, "cursor": -1, "claude": -1}
 # Rows each Rex pane spends on its title bar and gaps (a lone pane of a 74-row
 # tab shows 70). fit_terminal measures it on every drawn tab and remembers it
 # in CHROME_FILE, so the next layout starts at the right height.
@@ -170,7 +175,9 @@ def block_rect(rex, session, block):
     def walk(node):
         if node.get("block_id") == block:
             return node.get("rect")
-        split = node.get("split") or {}
+        split = node.get("split")
+        if not split:
+            return None
         return walk(split.get("before") or {}) or walk(split.get("after") or {})
     for window in rex("session", "inspect", session).get("windows", []):
         for layer in window.get("layers", []):
@@ -270,6 +277,71 @@ def fit_terminal(rex, session, panes, ratio, wait=1.5, sleep=time.sleep):
     return ratio
 
 
+def cell_height(rex, session, block):
+    size = rex("block", "call", "-s", session, "-b", block, "size", json_out=False, parse=True)
+    return size.get("cell_height_px")
+
+
+def show(rex, session, window):
+    """Show the tab in the Rex app, which focusing it on the server does not
+    do. False when Remote Control is off or there is no one app to ask."""
+    try:
+        rex("do", "session.select", f"session_id={session}", f"window_id={window}", json_out=False)
+        return True
+    except RuntimeError:
+        return False
+
+
+def apply_zoom(rex, session, panes, sleep=time.sleep):
+    """Zoom each pane's text by its ZOOM steps. Rex's font actions work on the
+    pane the app has focused, so each pane is focused in turn and the first
+    focus put back. Stops when Remote Control is off, the tab or focus changes
+    under it, or a step does not show in the pane it was meant for."""
+    def shown():
+        """The active tab and its focused block."""
+        view = rex("session", "inspect", session)
+        for w in view.get("windows", []):
+            if w.get("window_id") == view.get("active_window_id"):
+                return w["window_id"], w.get("focused_block_id")
+        return None, None
+
+    done, first, focused = False, None, None
+    try:
+        window, first = shown()
+        focused = first
+        if first not in panes.values() or drawn_rows(rex, session, panes["terminal"]) is None:
+            return False
+        if not show(rex, session, window):   # refused before any focus moves
+            return False
+        for role, steps in ZOOM.items():
+            block = panes[role]
+            if focused != block:
+                rex("focus", "-s", session, block, json_out=False)
+                focused = block
+            sleep(0.6)   # the app follows the server's focus a moment later
+            for _ in range(abs(steps)):
+                if shown() != (window, block):
+                    raise RuntimeError("focus moved")
+                before = cell_height(rex, session, block)
+                action = "client.font.increase" if steps > 0 else "client.font.decrease"
+                rex("do", "-s", session, "-b", block, action, json_out=False)
+                for _ in range(8):
+                    sleep(0.25)
+                    if cell_height(rex, session, block) != before:
+                        break
+                else:
+                    raise RuntimeError("zoom did not reach the pane")
+        done = True
+    except RuntimeError:
+        pass
+    try:
+        if focused != first and shown() == (window, focused):
+            rex("focus", "-s", session, first, json_out=False)
+    except RuntimeError:
+        pass
+    return done
+
+
 def spawn_fit(rex, session, panes, ratio):
     """Fit the tab in the background: an app draws a new tab only once it
     shows it, which can be after rexai has returned."""
@@ -282,7 +354,9 @@ def spawn_fit(rex, session, panes, ratio):
 
 def fit_main(argv):
     binary, session, panes, ratio = argv
-    fit_terminal(Rex(binary), session, json.loads(panes), float(ratio), wait=600)
+    rex, panes = Rex(binary), json.loads(panes)
+    fit_terminal(rex, session, panes, float(ratio), wait=600)
+    apply_zoom(rex, session, panes)
     return 0
 
 
@@ -387,6 +461,8 @@ def main(argv=None, rex=None, cwd=None):
         panes["terminal"] = block
     if os.environ.get("REX_SESSION"):
         rex("focus", "-s", session, window, json_out=False)
+        if not dry():
+            show(rex, session, window)
     if in_place:
         rex("window", "close", "-s", session, here, json_out=False)
     if not dry():
