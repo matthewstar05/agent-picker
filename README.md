@@ -89,6 +89,7 @@ Sign in to Cursor and Grok Bot on this Mac, and enable the Mac's local connectio
 grok --workspace ~/project
 grok -p "inspect and fix the failing tests" --workspace ~/project
 grok -p --output-format json "summarize the changes" --workspace ~/project
+grok -p --cloud --reuse smoke "Run the smoke check"
 printf '%s\n' 'Review this project without editing it' | grok -p --output-format stream-json
 grok --continue                      # last conversation in this workspace
 grok --resume SESSION_ID             # exact ID or unique prefix from grok ls (also -r)
@@ -106,6 +107,8 @@ The flags follow Claude and Codex where Grok Bot has an equivalent: `-r`/`--resu
 **Which model served each prompt.** Grok Bot routes every turn itself and reports only its router label (`grok-bot-default`, or `grok-bot-automation` for its subagents) to Cursor's usage records, the only place a client can see it. After each reply the CLI reads those records for the conversation and prints a StarCLI-style route line, such as `◆ Grok Bot grok-4.7   by rate via grok-bot-default · 2 calls · 110.9k in · 116 out · 5.98¢`. The model is named from the billed rate: Cursor charges each model family its own per-token rates (`RATES` in `src/grokbot.py`, fitted exactly from calls that name their model), so a call priced at grok-4.7's rates was served by grok-4.7. Efforts within a family share a rate and aren't distinguished. A call matching no known rate shows the router label alone, never a guess. `/model` repeats the last turn's line, `-p` text mode writes it to stderr (stdout stays the answer), and JSON results add `model`, `models`, `served`, and `usage`. A failed usage lookup never affects the turn.
 
 Each new CLI conversation creates its own bot and retains its native conversation across turns. Private session bindings and transcripts live under `~/.local/state/agent-picker/grokbot`, with file locks and atomic saves. Credentials are read from the existing `cursor-access-token` Keychain item or `CURSOR_ACCESS_TOKEN` and are never written into session records. The selected machine and workspace are retained when resuming.
+
+For recurring print commands, pass the same `--reuse NAME` from the same workspace. The name reopens its own conversation for the same execution mode, machine, approval flags, and standing instructions. If an interrupted command is retried while its request is pending, the CLI waits for that reply without submitting it again. Use a standalone `-p` call when you need a fresh conversation. Recognized Starployment calls on macOS reuse distinct cloud conversations for inbox batches and connection tests. Each inbox batch is requested as a standalone classification, with prior batches still present in that conversation's history.
 
 In Rex, the pane title follows the first line of the current task. It stays visible after the reply, follows the next submitted message, and comes back when you resume its conversation. `/new` and `/clear` reset it to **Grok Bot**.
 

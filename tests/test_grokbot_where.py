@@ -61,7 +61,7 @@ class WhereTests(unittest.TestCase):
         self.assertIn('"https://github.com/me/MSQE_Stuff.git"', text)
         self.assertNotIn("secret", text)
         self.assertIn("uncommitted local changes (1 paths)", text)
-        self.assertIn("User request:\nupdate the README", text)
+        self.assertTrue(text.startswith("update the README\n\nCLI instructions:"))
 
     def test_a_folder_outside_git_is_described_as_local_only(self):
         self.assertIn("exist only on this machine", where.repo_facts(str(self.root)))

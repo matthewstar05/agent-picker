@@ -20,21 +20,19 @@ WHERE = preferences.Setting(
 DETAIL = {LOCAL: "local machine tools", AUTO: "local or cloud by request", CLOUD: "cloud computer"}
 
 CLOUD_TOOLS = (
-    "Use an already connected Grok Bot app or MCP connector for hosted services, such as Google Calendar or GitHub. "
-    "Use the calendar or account the user specified. If ambiguous, identify the intended calendar before writing. "
-    "Use the connector's normal approvals and read back any changes."
+    "For Google Calendar, GitHub, and other hosted services, use an already connected Grok Bot app or MCP connector. "
+    "Confirm the intended calendar or account before writing, follow approvals, and read back changes."
 )
 
 LOCAL_TOOLS = (
-    CLOUD_TOOLS + " For Apple Calendar, use the Mac's native Calendar tools when available; iMCP on this Mac is the fallback. "
-    "For other Mac-only tools, prefer Grok Bot's native tools and machine-targeted Shell. If a required MCP tool is only "
-    "configured in a local CLI, run that CLI on the selected machine using its existing permissions. If no CLI was named, "
-    "use the installed gbot Codex bridge when available. Run `gbot codex status --json` in the Mac's login shell, "
-    "create a fresh scoped thread with `gbot codex new --cwd <workspace> --json`, and use `gbot codex send --wait "
-    "--expected-cwd <workspace> --json <thread-id> -- <task>` for only the work that needs that MCP. Honor all approval "
-    "requests and denials, and verify the actual result. If the receipt is uncertain or the turn is pending, use `gbot codex wait` "
-    "with the returned thread and turn IDs or inspect the existing thread before attempting another action. "
-    "If local tools are unavailable, report which tool and machine were blocked. "
+    CLOUD_TOOLS + " For Apple Calendar, use the Mac's native Calendar tools when available. iMCP on this Mac is the fallback. "
+    "Prefer Grok Bot's native tools for other Mac tasks. "
+    "If a required MCP tool is only configured in a local CLI, use that CLI with its existing permissions. Otherwise, "
+    "for a local MCP task without a named CLI, use the gbot Codex bridge if available: in the Mac's login shell run "
+    "`gbot codex status --json`, `gbot codex new --cwd <workspace> --json`, then "
+    "`gbot codex send --wait --expected-cwd <workspace> --json <thread-id> -- <task>`. "
+    "For uncertain or pending receipt, use `gbot codex wait` on the existing thread and turn before acting again. "
+    "Honor all approval requests and denials. Report blocked tools and machines."
 )
 
 
@@ -81,18 +79,11 @@ def repo_facts(cwd):
 
 
 def auto_location(machine, cwd):
-    return ("Choose where to do this request, then say in one short line which you chose and why. "
-            "You can work on the user's registered machine " + json.dumps(machine) + " with the native machine-targeted Shell tool, "
-            "in " + json.dumps(cwd) + ", or on your own cloud computer. " + repo_facts(cwd) + " "
-            "Use the cloud computer for computation, research, and changes to a project that lives entirely in its GitHub repository: "
-            "clone or pull the remote there, follow the repository's AGENTS.md, and verify the work. "
-            "Commit and push when authorized and report the resulting commit. Keep that work in the cloud checkout. "
-            "Use the local machine when the request needs anything only that machine has: uncommitted or unpushed changes, "
-            "files outside the repository, installed apps, browsers, devices, local services or credentials, "
-            "or a result that must appear on that machine. "
-            "If the cloud computer cannot reach the repository, the local machine can work in its existing checkout when available. "
-            "On the local machine, read the project's AGENTS.md, preserve existing changes, and use Grok Bot's native local "
-            "execution policy and approval cards. " + LOCAL_TOOLS)
+    return ("Choose where to do this request and briefly say why. Use native machine-targeted Shell on " + json.dumps(machine) + " in "
+            + json.dumps(cwd) + " for local changes, apps, devices, files, services, credentials or deliverables. "
+            + repo_facts(cwd) + " Use the cloud for compute, research or self-contained GitHub work. Keep GitHub work in its "
+            "cloud checkout. Commit and push when authorized, and report the commit. Use the existing local checkout if the cloud "
+            "cannot reach the repo. Follow AGENTS.md, preserve existing changes and honor local approval cards. " + LOCAL_TOOLS)
 
 
 class Menu:

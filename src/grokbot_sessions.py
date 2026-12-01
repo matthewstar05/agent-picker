@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import file_lock as fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -31,11 +32,14 @@ def save(session):
     if not valid_id(session.get("id")):
         raise GrokError("Invalid saved Grok Bot session identifier.")
     session["updated"] = time.time()
-    path = directory() / (session["id"] + ".json")
+    write_json(directory() / (session["id"] + ".json"), session)
+
+
+def write_json(path, value):
     fd, temporary = tempfile.mkstemp(prefix=".session-", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(session, handle, ensure_ascii=False)
+            json.dump(value, handle, ensure_ascii=False)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
@@ -44,22 +48,29 @@ def save(session):
             os.unlink(temporary)
 
 
+def read_session(path, cwd):
+    try:
+        row = json.loads(path.read_text(encoding="utf-8"))
+        if (isinstance(row, dict) and valid_id(row.get("id")) and row.get("id") == path.stem
+                and isinstance(row.get("cwd"), str) and (cwd is None or row["cwd"] == str(cwd))):
+            return row
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def sessions(cwd=None):
-    rows = []
-    for path in directory().glob("*.json"):
-        try:
-            row = json.loads(path.read_text(encoding="utf-8"))
-            if (isinstance(row, dict) and valid_id(row.get("id")) and row.get("id") == path.stem
-                    and isinstance(row.get("cwd"), str) and (cwd is None or row["cwd"] == str(cwd))):
-                rows.append(row)
-        except (OSError, ValueError):
-            continue
+    rows = [row for path in directory().glob("*.json") if (row := read_session(path, cwd)) is not None]
     return sorted(rows, key=lambda row: row.get("updated", 0), reverse=True)
 
 
 def load(ident=None, cwd=None):
-    rows = sessions(cwd)
-    matches = [row for row in rows if not ident or row["id"].startswith(ident)]
+    if valid_id(ident):
+        row = read_session(directory() / (ident + ".json"), cwd)
+        matches = [row] if row else []
+    else:
+        matches = [row for row in sessions(cwd)
+                   if (row["id"].startswith(ident) if ident else not row.get("reuse_name"))]
     if not matches:
         raise GrokError("No matching CLI session. Run grokbot ls, or start a new conversation.")
     if ident and len(matches) > 1:
@@ -72,12 +83,42 @@ def lease(session):
     if not valid_id(session.get("id")):
         raise GrokError("Invalid session identifier.")
     path = directory() / (session["id"] + ".lock")
+    with lock(path, "This conversation is open in another CLI. Start a new conversation or close that CLI."):
+        yield
+
+
+@contextmanager
+def named_lease(name, cwd, mode, machine, bypass, system, integration=None):
+    scope = json.dumps([name, cwd, mode, machine, bypass, system, integration])
+    key = hashlib.sha256(scope.encode("utf-8")).hexdigest()
+    root = directory().parent / "named"
+    root.mkdir(mode=0o700, exist_ok=True)
+    binding = root / (key + ".json")
+    with lock(root / (key + ".lock"), f"Grok Bot conversation {name} is already in use."):
+        try:
+            ident = json.loads(binding.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            # Recover a session if the process stopped between saving it and binding the name.
+            session = next((row for row in sessions(cwd) if row.get("reuse_key") == key), None)
+            if session:
+                write_json(binding, session["id"])
+        except ValueError as exc:
+            raise GrokError("Invalid named Grok Bot conversation binding.") from exc
+        else:
+            if not valid_id(ident):
+                raise GrokError("Invalid named Grok Bot conversation binding.")
+            session = load(ident, cwd)
+        yield binding, session
+
+
+@contextmanager
+def lock(path, busy):
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise GrokError("This conversation is open in another CLI. Start a new conversation or close that CLI.") from None
+            raise GrokError(busy) from None
         try:
             yield
         finally:

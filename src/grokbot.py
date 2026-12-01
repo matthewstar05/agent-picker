@@ -350,6 +350,10 @@ class Output:
             self.event(event)
 
 
+class BotMissing(GrokError):
+    """The gateway roster confirmed that the saved conversation is gone."""
+
+
 class Conversation:
     def __init__(self, gateway, output, cwd, machine=None, session=None, timeout=1800, poll=1.5, bypass=False, system=None):
         self.gateway, self.output, self.cwd = gateway, output, str(Path(cwd).resolve())
@@ -357,6 +361,7 @@ class Conversation:
         self.where = where.LOCAL if machine else where.CLOUD   # main() sets the chosen mode
         self.timeout, self.poll = timeout, poll
         self.system = system    # --append-system-prompt: saved with the session, sent with every turn
+        self.binding, self.reuse_name, self.starployment = None, None, False
         self.allowed = set()    # actions answered "always" this run, like the other agents' session approvals
         self.bypass = bypass    # --dangerously-skip-permissions: approve every card, like the other agents' bypass flags
         self.wait = time.sleep  # the interactive CLI's runner makes this interruptible
@@ -414,50 +419,61 @@ class Conversation:
             if self.session.get("harness") == "temporal":
                 self.gateway.temporal_agents.add(self.session["id"])
             return
-        row = self.gateway.create("CLI · " + Path(self.cwd).name, sections.DESCRIPTION)
+        row = self.gateway.create("CLI · " + (self.reuse_name or Path(self.cwd).name), sections.DESCRIPTION)
         self.session = {"id": row["id"], "cwd": self.cwd, "machine": self.machine["machineId"] if self.machine else None,
                         "machine_label": self.machine.get("label") if self.machine else "cloud", "where": self.where,
                         "created": time.time(), "messages": [], "pending": None, "system": self.system}
         if row.get("harness") == "temporal":
             self.session["harness"] = "temporal"
+        if self.binding:
+            self.session.update(reuse_key=self.binding.stem, reuse_name=self.reuse_name, starployment=self.starployment)
         store.save(self.session)
+        if self.binding:
+            store.write_json(self.binding, self.session["id"])
         # File the new bot under this week's sidebar section without delaying the first turn.
         threading.Thread(target=file_by_week, args=(self.gateway,)).start()
 
     def prompt(self, text, nonce):
+        finish = "End only your final reply with " + marker(nonce) + "."
+        if self.session.get("starployment"):
+            return "Use only the input in this message. Do not use tools. " + finish + "\n\n" + text
         machine = self.session.get("machine")
-        location = ("Work on the user's registered machine " + json.dumps(machine) + " using the native machine-targeted Shell tool. "
-                    "Every filesystem read, edit, and command for this task must run on that machine, in " + json.dumps(self.cwd) + ". "
-                    "The cloud computer /home/box is a different machine; do not create a substitute project there. "
-                    "Read the project's AGENTS.md and preserve existing changes. "
-                    + where.LOCAL_TOOLS
-                    if machine else "Work on your cloud computer. This session has no local machine access selected. ")
-        if machine and self.session.get("where") == where.AUTO:
+        if not machine:
+            location = ("Work on your cloud computer. " + where.CLOUD_TOOLS
+                        + " For services like Apple Calendar, report when this conversation needs the Mac.")
+        elif self.session.get("where") == where.AUTO:
             location = where.auto_location(machine, self.cwd)
-        elif not machine:
-            location += where.CLOUD_TOOLS + " For Apple Calendar or another Mac-only service, report that this conversation needs the Mac. "
+        else:
+            location = ("Use native machine-targeted Shell on " + json.dumps(machine) + " in " + json.dumps(self.cwd)
+                        + " for all files and commands. The cloud is separate, so do not create a substitute project there. "
+                        "Read AGENTS.md and preserve existing changes. " + where.LOCAL_TOOLS)
         if machine and REVERSE.search(text):
-            location += REA_HINT
+            location += " " + REA_HINT
         system = self.session.get("system")
-        standing = ("\n\nStanding instructions for this session (follow them as a system prompt):\n" + system) if system else ""
-        return ("You are responding through a terminal coding agent interface. " + location
-                + "Carry out the user's task, verify results, and explain the changes. "
-                "When this specific request is finished or needs user input, end your final user-facing message with the exact hidden marker "
-                + marker(nonce) + ". Include the marker only in your final message, never in progress or tool calls."
-                + standing + "\n\nUser request:\n" + text)
+        standing = ("Standing instructions for this session (follow them as a system prompt):\n" + system + "\n\n") if system else ""
+        return standing + text + "\n\nCLI instructions: " + location.strip() + " Verify any changes. " + finish
 
     def turn(self, text=None):
         self.ensure_session()
         with store.lease(self.session):
             # Read after taking the lease so another pane cannot leave an unseen turn.
             self.session = store.load(self.session["id"], self.cwd)
-            if self.system and self.session.get("system") != self.system:
+            if (self.system or self.binding) and self.session.get("system") != self.system:
                 self.session["system"] = self.system
                 store.save(self.session)
-            if self.session.get("pending") and text:
-                # An earlier turn was interrupted or lost its watch. Settle it first
-                # (its reply may already be there) instead of refusing every message.
-                self.settle()
+            pending = self.session.get("pending")
+            if pending and text:
+                if not self.binding:
+                    self.settle()
+                elif text == pending["text"]:
+                    text = None   # the caller retried the same unfinished request
+                else:
+                    # Keep the old result out of this caller's response while resolving it.
+                    output, self.output = self.output, Output("json")
+                    try:
+                        self.observe(report=False)
+                    finally:
+                        self.output = output
             if not self.session.get("pending"):
                 if not text:
                     return
@@ -465,7 +481,7 @@ class Conversation:
                     self.machine = connect_machine(self.gateway, self.session["machine"])
                 remote = self.gateway.agent(self.session["id"])
                 if not remote:
-                    raise GrokError("This bot no longer exists. Start a new CLI session.")
+                    raise BotMissing("This bot no longer exists. Start a new CLI session.")
                 # A new bot posts a greeting turn of its own; let a short turn like that finish.
                 deadline = time.monotonic() + 30
                 while remote and (remote.get("isRunningTurn") or remote.get("isRunning")) and time.monotonic() < deadline:
@@ -840,7 +856,8 @@ def list_sessions(cwd):
     rows = store.sessions(str(cwd))
     for row in rows:
         pending = " · pending" if row.get("pending") else ""
-        print(f"{row['id']}  {clean(row.get('machine_label', 'cloud'))}{pending}")
+        name = " · " + clean(row["reuse_name"]) if row.get("reuse_name") else ""
+        print(f"{row['id']}  {clean(row.get('machine_label', 'cloud'))}{name}{pending}")
     if not rows:
         print("No saved conversations in this project.")
 
@@ -971,6 +988,47 @@ def piped(wait=0.2):
         return True
 
 
+def starployment_task(args, cwd, prompt):
+    """Recognize the installed app's cloud-only stdin protocol and scratch layout."""
+    support = Path.home() / "Library" / "Application Support"
+    if (not args.cloud or args.output_format != "json" or args.prompt or args.bypass or args.system
+            or cwd != Path.cwd() or not cwd.name.startswith("run-") or cwd.parent not in
+            (support / "Starployment" / "agent_scratch", support / "JobHub" / "agent_scratch")):
+        return None
+    if prompt in ("Reply with exactly one word: ready. Do not use any tools.",
+                  "Reply with exactly one word: ready"):
+        return "Starployment Connection Test"
+    header, _, batch = prompt.partition("\n\n")
+    if (header.startswith("Classify each email for a job seeker's application tracker. Stages:\n")
+            and '\nReply with JSON only: {"results":' in header and batch.startswith("[0] FROM: ")):
+        return "Starployment Inbox"
+    return None
+
+
+def named_turn(conversation, name, prompt):
+    machine = conversation.machine["machineId"] if conversation.machine else None
+    with store.named_lease(name, conversation.cwd, conversation.where, machine, conversation.bypass,
+                           conversation.system, integration="starployment" if conversation.starployment else None) as (binding, session):
+        if not prompt and not (session and session.get("pending")):
+            raise GrokError("--print requires a prompt or a pending session.")
+        conversation.binding, conversation.reuse_name, conversation.session = binding, name, session
+        try:
+            conversation.turn(prompt or None)
+        except BotMissing:
+            if not session:
+                raise
+            # A confirmed deletion before sending is safe to replace. Uncertain
+            # reads and missing conversations with pending work are left saved.
+            conversation.session = None
+            conversation.turn(prompt)
+
+
+def reuse_name(value):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}", value):
+        raise argparse.ArgumentTypeError("use 1 to 48 letters, digits, dots, underscores or hyphens")
+    return value
+
+
 def parser():
     p = argparse.ArgumentParser(prog="grokbot", description="Run agentic tasks using your Grok Bot usage, in a Cursor-style terminal.")
     p.add_argument("prompt", nargs="*", help="initial task")
@@ -984,6 +1042,8 @@ def parser():
     p.add_argument("-C", "--cd", "--workspace", dest="workspace", type=Path, default=Path.cwd(), help="local project directory")
     p.add_argument("-r", "--resume", nargs="?", const="latest", help="resume a saved project session; a pending task is observed without resending")
     p.add_argument("-c", "--continue", action="store_true", dest="continuing", help="resume the last project conversation")
+    p.add_argument("--reuse", type=reuse_name, metavar="NAME",
+                   help="reuse a named conversation for recurring --print tasks in this workspace")
     p.add_argument("--machine", help="registered machine ID or exact label")
     p.add_argument("--cloud", action="store_true", help="work on the bot's cloud computer instead of this Mac")
     p.add_argument("--where", choices=(where.LOCAL, where.AUTO, where.CLOUD),
@@ -1012,6 +1072,8 @@ def main(argv=None):
         parser().error("--where cloud and --machine cannot be combined")
     if args.output_format != "text" and not args.printing:
         parser().error("--output-format requires --print")
+    if args.reuse and (not args.printing or args.resume or args.continuing or command):
+        parser().error("--reuse requires --print and cannot be combined with --continue, --resume or a subcommand")
     gateway, conversation = Gateway(), None
     output = Output(args.output_format, interactive=not args.printing and sys.stdin.isatty(), verbose=args.verbose)
     rex_title = False
@@ -1066,6 +1128,15 @@ def main(argv=None):
             # Like claude -p: piped input alone is the task, and with a prompt it is the task's context.
             prompt = "\n\n".join(part for part in (prompt, sys.stdin.read().strip()) if part)
         if args.printing:
+            integration = starployment_task(args, cwd, prompt) if not (session or args.reuse or command) else None
+            if integration:
+                # Only the local session binding uses the stable path. The
+                # app's process stays in its disposable, empty directory.
+                conversation.cwd = str(cwd.parent)
+                conversation.starployment = True
+            if integration or args.reuse:
+                named_turn(conversation, integration or args.reuse, prompt)
+                return 0
             if not prompt and not (session and session.get("pending")):
                 parser().error("--print requires a prompt or a pending session")
             conversation.turn(prompt or None)
@@ -1241,7 +1312,7 @@ def main(argv=None):
             prompt = ""
         return 0
     except KeyboardInterrupt:
-        if conversation:
+        if conversation and not conversation.binding:
             try:
                 conversation.stop()
             except GrokError:
