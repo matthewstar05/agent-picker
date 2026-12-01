@@ -33,6 +33,9 @@ Usage: rexai [--selectors] [--no-fs] [label]
          --no-fs      leave the terminal pane a shell
 Env:   REXAI_DRY=1    build the layout with plain shells only
        REX_BIN_PATH   rex executable to use
+
+A local rexai-layout.json in the picker state directory can set split ratios
+and font steps for both rexai and bare agent in a single-pane Rex tab.
 """
 
 import json
@@ -101,6 +104,25 @@ class Rex:
 def chrome_file():
     from platform_runtime import state_dir
     return state_dir() / "rexai.json"
+
+
+def load_layout():
+    """Read the machine's saved workbench layout, if present."""
+    try:
+        saved = json.loads(chrome_file().with_name("rexai-layout.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    sizes = saved.get("sizes")
+    if not isinstance(sizes, dict) or sizes.keys() != SIZES.keys() or not all(
+            type(ratio) in (float, int) and 0 < ratio < 1 for ratio in sizes.values()):
+        return {}
+    zoom = saved.get("zoom")
+    if not isinstance(zoom, dict) or not zoom.keys() <= {*PANES, "terminal"} or not all(
+            type(steps) is int and -10 <= steps <= 10 for steps in zoom.values()):
+        return {}
+    return saved
 
 
 def chrome():
@@ -226,14 +248,14 @@ def drawn_rows(rex, session, block):
         return None
 
 
-def borders(panes, terminal):
+def borders(panes, terminal, sizes=SIZES):
     """Every border rexai sets, as session.resize_pane takes them: the blocks
     on either side, the direction, and the share of the part before it."""
-    return [("terminal", "claude", "horizontal", SIZES["side"]),
-            ("claude", "usage", "vertical", SIZES["usage"]),
-            ("agy", "codex", "horizontal", SIZES["columns"]),
-            ("agy", "picker", "vertical", SIZES["rows"]),
-            ("codex", "cursor", "vertical", SIZES["rows"]),
+    return [("terminal", "claude", "horizontal", sizes["side"]),
+            ("claude", "usage", "vertical", sizes["usage"]),
+            ("agy", "codex", "horizontal", sizes["columns"]),
+            ("agy", "picker", "vertical", sizes["rows"]),
+            ("codex", "cursor", "vertical", sizes["rows"]),
             ("agy", "terminal", "vertical", terminal)]
 
 
@@ -243,20 +265,26 @@ def resize(rex, session, panes, before, after, direction, ratio):
                                              "ratio": ratio})
 
 
-def fit_terminal(rex, session, panes, ratio, wait=1.5, sleep=time.sleep):
+def fit_terminal(rex, session, panes, ratio, wait=1.5, sleep=time.sleep, *, saved_sizes=None):
     """Once an app draws the tab, set every border again and move the one
     above fs until it has FS_ROWS rows. Rex's Autobalance Splits setting
     evens out a tab's panes as the app shows them, and each pane's title bar
     and gaps take rows a ratio does not see. A second pass a moment later
     catches a late rebalance. Gives up quietly when no app draws the tab
     within wait seconds: the app draws a tab only while it shows it."""
-    measure = lambda: [drawn_rows(rex, session, panes[r]) for r in ("agy", "picker", "terminal")]
+    roles = ("terminal",) if saved_sizes else ("agy", "picker", "terminal")
+    measure = lambda: [drawn_rows(rex, session, panes[r]) for r in roles]
     deadline = time.monotonic() + wait
     rows = measure()
     while None in rows and time.monotonic() < deadline:
-        sleep(0.5)
+        sleep(0.1 if saved_sizes else 0.5)
         rows = measure()
     if None in rows:
+        return ratio
+    if saved_sizes:
+        # A saved layout uses the same proportions at every window size.
+        for border in borders(panes, ratio, saved_sizes):
+            resize(rex, session, panes, *border)
         return ratio
     right = [drawn_rows(rex, session, panes[r]) for r in ("claude", "usage")] if "claude" in panes else [None]
     if None not in right:
@@ -292,8 +320,8 @@ def show(rex, session, window):
         return False
 
 
-def apply_zoom(rex, session, panes, sleep=time.sleep):
-    """Zoom each pane's text by its ZOOM steps. Rex's font actions work on the
+def apply_zoom(rex, session, panes, sleep=time.sleep, *, zoom=ZOOM):
+    """Zoom each pane's text by its saved steps. Rex's font actions work on the
     pane the app has focused, so each pane is focused in turn and the first
     focus put back. Stops when Remote Control is off, the tab or focus changes
     under it, or a step does not show in the pane it was meant for."""
@@ -313,22 +341,28 @@ def apply_zoom(rex, session, panes, sleep=time.sleep):
             return False
         if not show(rex, session, window):   # refused before any focus moves
             return False
-        for role, steps in ZOOM.items():
+        for role, steps in zoom.items():
             block = panes[role]
+            if not steps and cell_height(rex, session, block) == cell_height(rex, session, panes["usage"]):
+                continue
             if focused != block:
+                if shown() != (window, focused):
+                    raise RuntimeError("focus moved")
                 rex("focus", "-s", session, block, json_out=False)
                 focused = block
-            sleep(0.6)   # the app follows the server's focus a moment later
-            for _ in range(abs(steps)):
+                sleep(0.12)  # let the app receive the server's focus update
+            action = "reset"
+            if steps:
+                action = "increase" if steps > 0 else "decrease"
+            for _ in range(abs(steps) or 1):
                 if shown() != (window, block):
                     raise RuntimeError("focus moved")
                 before = cell_height(rex, session, block)
-                action = "client.font.increase" if steps > 0 else "client.font.decrease"
-                rex("do", "-s", session, "-b", block, action, json_out=False)
-                for _ in range(8):
-                    sleep(0.25)
+                rex("do", "-s", session, "-b", block, "client.font." + action, json_out=False)
+                for _ in range(25):
                     if cell_height(rex, session, block) != before:
                         break
+                    sleep(0.04)
                 else:
                     raise RuntimeError("zoom did not reach the pane")
         done = True
@@ -355,28 +389,31 @@ def spawn_fit(rex, session, panes, ratio):
 def fit_main(argv):
     binary, session, panes, ratio = argv
     rex, panes = Rex(binary), json.loads(panes)
-    fit_terminal(rex, session, panes, float(ratio), wait=600)
-    apply_zoom(rex, session, panes)
+    saved = load_layout()
+    fit_terminal(rex, session, panes, float(ratio), wait=600, saved_sizes=saved.get("sizes"))
+    apply_zoom(rex, session, panes, zoom=saved.get("zoom", ZOOM))
     return 0
 
 
-def build(rex, session, root, cwd, commands):
+def build(rex, session, root, cwd, commands, *, saved_sizes=None):
     """Split root into the workbench. root stays the terminal, bottom left.
     Returns {role: block_id}, with the fs border's share under "ratio"."""
     panes = {"terminal": root}
-    ratio = terminal_ratio(rex, session, root)   # measured before the splits shrink root
+    sizes = saved_sizes or SIZES
+    # Without a saved ratio, measure before the splits shrink root.
+    ratio = sizes["terminal"] if saved_sizes else terminal_ratio(rex, session, root)
     rex("block", "rename", "-s", session, root, "fs", json_out=False)
     # The right column: Claude over usage.
     out = rex.api(session, "session.new_split", {
-        "anchor_id": root, "direction": "horizontal", "side": "after", "ratio": SIZES["side"],
-        "layout": split(shell(cwd), shell(cwd, label="usage"), "vertical", SIZES["usage"])})
+        "anchor_id": root, "direction": "horizontal", "side": "after", "ratio": sizes["side"],
+        "layout": split(shell(cwd), shell(cwd, label="usage"), "vertical", sizes["usage"])})
     panes["claude"], panes["usage"] = out["block_ids"]
     # The 2x2 grid above the terminal: Antigravity and the selector on the left,
     # Codex and Cursor/Kiro on the right.
-    rows = SIZES["rows"]
+    rows = sizes["rows"]
     grid = split(split(shell(cwd), shell(cwd), "vertical", rows),
                  split(shell(cwd), shell(cwd), "vertical", rows),
-                 "horizontal", SIZES["columns"])
+                 "horizontal", sizes["columns"])
     out = rex.api(session, "session.new_split", {
         "anchor_id": root, "direction": "vertical", "side": "before", "ratio": ratio,
         "layout": grid})
@@ -384,7 +421,7 @@ def build(rex, session, root, cwd, commands):
     panes["ratio"] = ratio
     if not dry():
         for role, args in commands.items():
-            type_line(rex, session, panes[role], picker_command(args))
+            type_line(rex, session, panes[role], args)
     return panes
 
 
@@ -426,7 +463,17 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         rex = Rex(binary)
     cwd = cwd or os.getcwd()
     label = argv[0] if argv else (Path(cwd).name or "home")
-    commands = SELECTORS if selectors else PANES
+    saved = load_layout()
+    commands = {role: picker_command(args) for role, args in (SELECTORS if selectors else PANES).items()}
+    if not selectors:
+        christmas = saved.get("christmas")
+        if isinstance(christmas, str):
+            executable = shutil.which(os.path.expanduser(christmas))
+            if executable:
+                commands["picker"] = shlex.quote(executable)
+        provider = saved.get("cursor_provider")
+        if provider in ("Cursor", "Kiro"):
+            commands["cursor"] = picker_command(["--picker-return", "--picker-launch", provider])
 
     session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
     here = None
@@ -455,7 +502,7 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         first = out["initial_windows"][0]
         window, root = first["window_id"], first["block_ids"][0]
 
-    panes = build(rex, session, root, cwd, commands)
+    panes = build(rex, session, root, cwd, commands, saved_sizes=saved.get("sizes"))
     ratio = panes.pop("ratio")
     if in_place:
         # The pane rexai runs in takes the terminal's place, keeping its
@@ -463,8 +510,11 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         rex("swap", "-s", session, block, root, json_out=False)
         rex("block", "rename", "-s", session, block, "fs", json_out=False)
         panes["terminal"] = block
+    role = saved.get("focus")
+    initial = panes.get(role, window) if isinstance(role, str) else window
+    if os.environ.get("REX_SESSION") or initial != window:
+        rex("focus", "-s", session, initial, json_out=False)
     if os.environ.get("REX_SESSION"):
-        rex("focus", "-s", session, window, json_out=False)
         if not dry():
             show(rex, session, window)
     if in_place:

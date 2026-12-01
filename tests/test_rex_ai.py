@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -109,6 +110,44 @@ class RexAiTests(unittest.TestCase):
             self.run_main(rex)
             self.assertEqual(rex.splits[1]["ratio"], want)
 
+    def test_saved_layout_is_used_for_rexai_and_single_pane_agent(self):
+        sizes = {**rex_ai.SIZES, "side": 0.64, "terminal": 0.8243, "rows": 0.48}
+        saved = {"sizes": sizes, "zoom": {"picker": -4, "terminal": 0},
+                 "christmas": "christmas", "cursor_provider": "Cursor", "focus": "agy"}
+        path = Path(self.state.name) / "rexai-layout.json"
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        env = {"REX_SESSION": "session:s", "REX_BLOCK": "block:me"}
+        for argv, in_place_only in (([], False), ([], True), (["--selectors"], False)):
+            with self.subTest(argv=argv, in_place_only=in_place_only):
+                rex = FakeRex(windows(["block:me"]))
+                with mock.patch.object(rex_ai.shutil, "which", return_value="/local tools/christmas"):
+                    self.assertEqual(self.run_main(rex, argv, env=env, tty=True, in_place_only=in_place_only), 0)
+                self.assertEqual(rex.splits[0]["ratio"], 0.64)
+                self.assertEqual(rex.splits[1]["ratio"], 0.8243)
+                grid = rex.splits[1]["layout"]["split"]
+                self.assertEqual(grid["before"]["split"]["ratio"], 0.48)
+                self.assertIn(("focus", "-s", "session:s", "block:3"), rex.calls)
+                if argv:
+                    self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
+                    self.assertTrue(rex.typed["block:6"][0].endswith("--picker-return"))
+                else:
+                    self.assertEqual(rex.typed["block:4"], ["'/local tools/christmas'"])
+                    self.assertTrue(rex.typed["block:6"][0].endswith("--picker-launch Cursor"))
+        rex = FakeRex()
+        with mock.patch.object(rex_ai.shutil, "which", return_value=None):
+            self.run_main(rex)
+        self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
+
+    def test_saved_layout_refits_to_its_ratios_instead_of_default_fs_rows(self):
+        rex = FakeRex()
+        sizes = {**rex_ai.SIZES, "terminal": 0.8243}
+        panes = {r: "block:" + r for r in (*rex_ai.PANES, "terminal")}
+        with mock.patch.object(rex_ai, "remember_chrome") as remember:
+            self.assertEqual(rex_ai.fit_terminal(rex, "session:s", panes, sizes["terminal"],
+                                                sleep=lambda _: None, saved_sizes=sizes), 0.8243)
+        self.assertEqual([r["ratio"] for r in rex.resizes], [0.6667, 0.5541, 0.5, 0.5, 0.5, 0.8243])
+        remember.assert_not_called()
+
     def test_drawn_tab_gets_every_border_back_and_fs_its_rows(self):
         heights = iter([6, 6, 8, 9, 9, 9])
 
@@ -213,7 +252,8 @@ class RexAiTests(unittest.TestCase):
         self.run_main(rex)
         self.spawned.assert_called_once()
 
-    def zoom(self, start="block:terminal", refuse=False, wander=None, stray=None, ok=False):
+    def zoom(self, start="block:terminal", refuse=False, wander=None, stray=None, ok=False,
+             zoom=rex_ai.ZOOM, initial=None):
         panes = {r: "block:" + r for r in ("agy", "picker", "codex", "cursor", "claude", "usage", "terminal")}
 
         class App(FakeRex):
@@ -232,18 +272,30 @@ class RexAiTests(unittest.TestCase):
                 if args[0] == "do" and "client.font" in args[-1]:
                     # The app zooms its focused pane, whatever -b says.
                     block = stray or self.focus
-                    self.zoomed[block] = self.zoomed.get(block, 0) + (1 if args[-1].endswith("increase") else -1)
+                    if args[-1].endswith("reset"):
+                        self.zoomed[block] = 0
+                    else:
+                        self.zoomed[block] = self.zoomed.get(block, 0) + (1 if args[-1].endswith("increase") else -1)
                 return {}
 
         rex = App()
-        rex.zoomed = {}
-        self.assertEqual(rex_ai.apply_zoom(rex, "session:s", panes, sleep=lambda _: None), ok)
+        rex.zoomed = initial or {}
+        rex.delays = []
+        self.assertEqual(rex_ai.apply_zoom(rex, "session:s", panes, sleep=rex.delays.append, zoom=zoom), ok)
         return rex
 
     def test_zoom_sets_each_panes_steps_and_restores_focus(self):
         rex = self.zoom(ok=True)
         self.assertEqual(rex.zoomed, {"block:" + r: n for r, n in rex_ai.ZOOM.items()})
         self.assertEqual(rex.focus, "block:terminal")
+        self.assertEqual(rex.delays, [0.12] * len(rex_ai.ZOOM))  # no delay per acknowledged font step
+
+    def test_saved_zoom_resets_an_inherited_fs_font_only_when_needed(self):
+        zoom = {"picker": -4, "terminal": 0}
+        rex = self.zoom(ok=True, zoom=zoom, initial={"block:terminal": -1})
+        self.assertEqual(rex.zoomed, {"block:picker": -4, "block:terminal": 0})
+        rex = self.zoom(ok=True, zoom=zoom)
+        self.assertEqual(rex.zoomed, {"block:picker": -4})
 
     def test_zoom_without_remote_control_moves_no_focus(self):
         rex = self.zoom(refuse=True)
