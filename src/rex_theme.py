@@ -126,8 +126,8 @@ def vivid(want, text=None):
     color white text takes, or None to leave it."""
     stops = want["stops"]
     colors, palette, _ = bloom.interface(stops, want["tint"])
-    black = "background" in want
-    if black:
+    fixed = "background" in want
+    if fixed:
         colors["background"] = want["background"]
     if text:
         colors["foreground"] = palette[7] = palette[15] = bloom.hexa(text)
@@ -135,7 +135,7 @@ def vivid(want, text=None):
         return colors, palette
     first, middle, last = (rich(stops[i]) for i in (0, len(stops) // 2, -1))
     if want["tint"]:
-        if not black:
+        if not fixed:
             colors["background"] = bloom.hexa(shade(first, 0.17))
         colors["selection-background"] = bloom.hexa(shade(first, 0.42))
         palette[0] = bloom.hexa(shade(first, 0.22))

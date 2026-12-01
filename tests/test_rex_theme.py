@@ -114,6 +114,15 @@ print("rex_theme" in sys.modules)
                         self.assertGreaterEqual(rex_theme.contrast(bloom.rgb(value), rgb["background"]), 4.9)
                     self.assertGreaterEqual(rex_theme.contrast(bloom.rgb(palette[8]), rgb["background"]), 3.4)
 
+    def test_matrix_vapor_and_ember_have_their_own_backgrounds(self):
+        preferences.put(bloom.COLORS.key, True)
+        for name, background, text in (("matrix", "#000000", "#00ff41"), ("vapor", "#000000", "#ff8ed6"),
+                                       ("ember", "#150403", "#ffda70")):
+            preferences.put("usage.theme", name)
+            self.assertTrue(rex_theme.sync())
+            self.assertIn(f"background = {background}", self.file())
+            self.assertIn(f"foreground = {text}", self.file())
+
     def test_rex_text_setting_keeps_white(self):
         preferences.put(bloom.COLORS.key, True)
         preferences.put("usage.theme", "matrix")

@@ -71,6 +71,8 @@ MONO_HERDR = {"active_row_bg": "#262626", "selection_bg": "#3a3a3a", "surface0":
               "surface1": "#2e2e2e", "surface_dim": "#000000", "overlay0": "#8e8e8e", "overlay1": "#b4b4b4",
               "text": "#ffffff", "subtext0": "#d4d4d4", "accent": "#ffffff", "mauve": "#c8c8c8",
               "blue": "#a8a8a8"}
+# Colored themes with a background of their own, whatever the tint.
+BACKGROUNDS = {"matrix": "#000000", "vapor": "#000000", "ember": "#150403"}
 TINTED = {"background", "selection-background", "active_row_bg", "selection_bg", "surface0", "surface1",
           "surface_dim", "overlay0", "overlay1"}
 
@@ -450,8 +452,8 @@ def spec():
     want = {"scene": scene if scene in names else names[0], "dim": preferences.get(DIM.key) if picture else 0,
             "mirror": preferences.get(SIDE.key) == "left", "shift": preferences.get(SHIFT.key),
             "stops": stops, "tint": bool(preferences.get(TINT.key))}
-    if theme == "matrix":
-        want["background"] = "#000000"
+    if theme in BACKGROUNDS:
+        want["background"] = BACKGROUNDS[theme]
     return want
 
 
