@@ -42,7 +42,7 @@ class ThemeMetadataTests(unittest.TestCase):
         self.assertNotIn("file_color", merged[1])
 
     def test_new_builtin_theme_names_are_in_theme_menu_choices(self):
-        required = {"latte", "solar", "galaxy", "rose"}
+        required = {"latte", "solar", "galaxy", "christmas"}
         self.assertTrue(required.issubset(themes.names()))
         menu = fsb.ThemeMenu("usage")
         self.assertTrue(required.issubset(menu.items))

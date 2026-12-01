@@ -244,6 +244,7 @@ def usage_theme():
 
 def resolve_theme(value):
     themes.reload()
+    value = themes.resolve_name(value)
     if value in (None, "usage") or value not in themes.names():
         return usage_theme()
     return value

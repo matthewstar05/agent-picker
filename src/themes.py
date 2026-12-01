@@ -196,8 +196,18 @@ def names():
     return [theme["name"] for theme in THEMES]
 
 
+def resolve_name(name):
+    """Carry the old Rose selection forward when there is no local Rose theme."""
+    if name == "rose":
+        available = names()
+        if "rose" not in available and "christmas" in available:
+            return "christmas"
+    return name
+
+
 def index(name):
     """Where a theme is in THEMES; 0 for a name that isn't there."""
+    name = resolve_name(name)
     return next((i for i, theme in enumerate(THEMES) if theme["name"] == name), 0)
 
 

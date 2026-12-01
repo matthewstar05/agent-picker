@@ -108,9 +108,13 @@ def get(key):
     setting = find(key)
     if isinstance(setting, Page):
         return None
-    value = _load().get(key, setting.default if setting else None)
+    default = setting.default if setting else None
+    value = _load().get(key, default)
+    if key in ("usage.theme", "fs.theme") and (value == "rose" or default == "rose"):
+        import themes
+        value, default = themes.resolve_name(value), themes.resolve_name(default)
     if setting and value not in setting.choices:
-        return setting.default
+        return default
     return value
 
 

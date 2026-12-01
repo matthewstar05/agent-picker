@@ -120,17 +120,14 @@ class UsageThemePickerTests(unittest.TestCase):
         panel.put_name(line, agent, 0)
         self.assertEqual(line.cells[0][1], themes.label_color(agent['color']))
 
-    def test_rose_usage_bar_renders_its_vivid_red_without_pastel_lightening(self):
-        preferences.put(panel.THEME.key, 'rose')
+    def test_christmas_usage_bar_renders_bright_red_and_light_green(self):
+        preferences.put(panel.THEME.key, 'christmas')
         preferences.put(panel.BARS.key, 'used')
-        line = panel.Line()
-        panel.draw_bar(line, {'label': '5h', 'pct': 100, 'resets': None}, 12,
-                       self.view.style(0), 0, False, False, 0, 2 / 3)
-        self.assertEqual(line.cells[0][:2], ('▰', themes.stops('rose')[-1]))
-        red = line.cells[0][1]
-        self.assertGreaterEqual(red[0], 250)
-        self.assertLess(red[1], 40)
-        self.assertLess(red[2], 60)
+        for offset, color in ((0, (185, 245, 142)), (.5, (255, 35, 54))):
+            line = panel.Line()
+            panel.draw_bar(line, {'label': '5h', 'pct': 100, 'resets': None}, 12,
+                           self.view.style(0), 0, False, False, 0, offset)
+            self.assertEqual(line.cells[0][:2], ('▰', color))
 
 
 if __name__ == '__main__':

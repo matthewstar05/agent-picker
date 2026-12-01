@@ -860,13 +860,8 @@ class View:
             reference = rainbow_reference()
             return dict(reference, gradient=reference["bar_gradient"])
         theme = {"gradient": stops}
-        style = {"gradient": stops, "glow": 1.0,
-                 "color": ap.grad(theme, i / max(1, len(self.agents)) * 0.85)}
-        if THEMES[self.theme]["name"] == "rose":
-            # Soften the darker fills while keeping Rose's red fully saturated.
-            style["bar_gradient"] = [themes.label_color(mix(c, WHITE, 0.2))
-                                     for c in stops[:-1]] + [stops[-1]]
-        return style
+        return {"gradient": stops, "glow": 1.0,
+                "color": ap.grad(theme, i / max(1, len(self.agents)) * 0.85)}
 
     def frame_style(self):
         stops = THEMES[self.theme]["stops"]

@@ -13,7 +13,7 @@ import preferences
 import themes
 import usage_panel as panel
 
-BUILTIN_NAMES = ["brand", "rainbow", "rose", "ember", "sunset", "latte", "solar",
+BUILTIN_NAMES = ["brand", "rainbow", "christmas", "ember", "sunset", "latte", "solar",
                  "flora", "matrix", "aurora", "ocean", "glacier", "galaxy", "vapor", "sakura", "mono"]
 
 
@@ -68,6 +68,18 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(themes.index("no-such-theme"), 0)
         self.assertIs(themes.get("no-such-theme"), themes.THEMES[0])
         self.assertEqual(themes.index("mono"), BUILTIN_NAMES.index("mono"))
+
+    def test_saved_rose_theme_follows_christmas_unless_a_local_rose_exists(self):
+        for key in ("usage.theme", "fs.theme"):
+            preferences.put(key, "rose")
+            self.assertEqual(preferences.get(key), "christmas")
+        self.assertEqual(themes.get("rose")["name"], "christmas")
+        self.write([{"name": "rose", "stops": ["#ff80a2"]}])
+        self.later()
+        self.assertTrue(themes.reload())
+        for key in ("usage.theme", "fs.theme"):
+            self.assertEqual(preferences.get(key), "rose")
+        self.assertEqual(themes.stops("rose"), [(255, 128, 162)])
 
     def test_hex_colors_and_the_themes_wrapper_are_accepted(self):
         self.write({"themes": [{"name": "dusk", "stops": ["#ff8000", " #0A0b0C ", [1, 2, 3]]}]})

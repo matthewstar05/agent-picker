@@ -118,7 +118,7 @@ print("rex_theme" in sys.modules)
         preferences.put(bloom.COLORS.key, True)
         for name, background, text in (("matrix", "#000000", "#00ff41"), ("vapor", "#000000", "#ff7dd0"),
                                        ("ember", "#080201", "#ffd45b"), ("latte", "#110803", "#f3be83"),
-                                       ("rose", "#03110b", "#ff8d8d")):
+                                       ("christmas", "#0b1107", "#b0f57f")):
             preferences.put("usage.theme", name)
             self.assertTrue(rex_theme.sync())
             self.assertIn(f"background = {background}", self.file())

@@ -387,8 +387,8 @@ Brand uses an animated gray outer border and each provider's own title, count, s
 
 Every screen uses one shared theme list: the usage panel (`t` opens the selector, or Settings, Usage panel, Theme), the fs file browser's theme menu, and anything added later. A theme you add once shows up in all of them.
 
-- Built-in themes live in `themes.json` in the checkout: brand, aurora, sunset, vapor, ocean, matrix, ember, sakura, glacier, mono, rainbow, latte, solar, galaxy and rose.
-- Latte blends roast, caramel and cream. Solar blends near-white starlight, pale blue and yellow. Galaxy blends deep blue, nebula violet and icy cyan, with gold filenames in fs. Rose blends dark green, mahogany and bright red.
+- Built-in themes in `themes.json` include brand, aurora, sunset, vapor, ocean, matrix, ember, sakura, glacier, mono, rainbow, latte, solar, galaxy and Christmas.
+- Latte blends roast, caramel and cream. Solar blends near-white starlight, pale blue and yellow. Galaxy blends deep blue, nebula violet and icy cyan, with gold filenames in fs. Christmas pairs bright red with light green.
 - Your own themes go in `themes.json` next to your local config: `~/.config/agent-picker/themes.json` on macOS and `%APPDATA%\agent-picker\themes.json` on Windows. `agent --picker-doctor` prints both paths and any problems with them.
 
 The file holds a list of themes, or `{"themes": [...]}`. Each theme has a `name` and `stops`:

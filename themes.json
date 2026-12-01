@@ -1,7 +1,7 @@
 [
   {"name": "brand", "stops": null, "file_color": "#ffffff", "repo_color": "#dedee8"},
   {"name": "rainbow", "stops": "rainbow", "file_color": "rainbow", "repo_color": "rainbow"},
-  {"name": "rose", "stops": ["#235c42", "#88443c", "#ff1633"], "file_color": "#ff9c9c", "repo_color": "#f0b4bc"},
+  {"name": "christmas", "stops": ["#b9f58e", "#ff2336"], "file_color": "#b9f58e", "repo_color": "#ff9da7"},
   {"name": "ember", "stops": [[200, 40, 30], [255, 120, 30], [255, 210, 80]], "file_color": "#ffda70", "repo_color": "#f3a399"},
   {"name": "sunset", "stops": [[255, 200, 90], [255, 120, 90], [230, 70, 150]], "file_color": "#ffc28c", "repo_color": "#f3a6ca"},
   {"name": "latte", "stops": ["#b4683a", "#d8925a", "#f7d8a6"], "file_color": "#f3c592", "repo_color": "#f9dbb4"},
