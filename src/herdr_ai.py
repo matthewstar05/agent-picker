@@ -31,7 +31,7 @@ cheaper model (the "team" entry in agents.json, which herdr-ai's → edits local
 strongest model, except that an Antigravity team, whose Gemini should not
 orchestrate, is led by Codex, Claude, Cursor or Kiro, whichever has quota first.
 Other teams put Gemini in crew4, on Antigravity's separate quota, for
-trivial tasks. The lead is told to delegate through herdr (see team.py):
+harder tasks. The lead is told to delegate through herdr (see team.py):
 
   +--------------+--------------+--------------+
   | crew         | crew         |              |

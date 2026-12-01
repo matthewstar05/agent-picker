@@ -110,7 +110,7 @@ class HandoffTests(unittest.TestCase):
             text = handoff.report("Codex", usage, NOW)
         self.assertIn("* Codex", text)
         self.assertIn("AT LIMIT", text)
-        self.assertIn("trivial crew work only", text)
+        self.assertIn("crew work, including hard tasks", text)
         self.assertIn("Next provider: Claude", text)
 
     def test_a_star_caller_is_not_told_to_hand_its_pane_off(self):

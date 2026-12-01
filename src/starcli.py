@@ -54,6 +54,7 @@ import star_engines
 import star_input
 import star_mesh
 import herdr_agent_context
+import model_catalog
 import star_meter
 import star_model_intent
 import star_model_routes
@@ -933,7 +934,8 @@ def goal_prompt(goal, step, crew=()):
 
 class Star:
     def __init__(self, conversation=None, pinned=None, tier=None, plan=False, member=None, lease=None):
-        self.config = star_router.load_config()
+        # Route only to models the account still lists.
+        self.config = star_router.restrict(star_router.load_config(), lambda name: model_catalog.load_rows({"name": name}))
         self.installed = installed()
         self.names = [n for n in self.config if n in self.installed]
         self.engines = {n: star_engines.ENGINES[n](agent(n)) for n in self.names if n in star_engines.ENGINES}

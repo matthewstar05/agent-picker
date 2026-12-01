@@ -93,6 +93,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(defaults.option(agent["argv"], ("--model",)), "gemini-4-hydrogen-low")
         self.assertEqual(defaults.option(agent["argv"], ("--effort",)), "")
 
+    def test_deprecated_flash_is_hidden_and_saved_choices_move_to_hydrogen(self):
+        agent = self.agent("Antigravity")
+        with patch.dict(catalog._live, {"Antigravity": [
+                {"id": "gemini-3.8-flash", "name": "Flash", "efforts": ["high"], "variants": {"high": "gemini-3.8-flash-high"}},
+                {"id": "gemini-4-hydrogen", "name": "Hydrogen", "efforts": [], "variants": {}}]}):
+            self.assertEqual([row["id"] for row in catalog.load_rows(agent)], ["gemini-4-hydrogen"])
+        for model, effort, expected in (("gemini-3.8-flash", "high", "gemini-4-hydrogen-high"),
+                                        ("gemini-3.8-flash", "provider default", "gemini-4-hydrogen-high"),
+                                        ("gemini-3.8-flash-low", "provider default", "gemini-4-hydrogen-low")):
+            agent = self.agent("Antigravity")
+            defaults.apply(agent, {"model": model, "effort": effort})
+            self.assertEqual(defaults.option(agent["argv"], ("--model",)), expected)
+            self.assertNotIn("--effort", agent["argv"])
+        self.assertIsNone(catalog.replacement("Cursor", "gemini-3.8-flash-high"))
+
     def test_cursor_gemini_model_has_no_separate_effort(self):
         agent = self.agent("Cursor")
         menu = defaults.Menu(agent)

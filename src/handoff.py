@@ -4,7 +4,7 @@ With the "Hand off at 90%" setting on (off by default), every lead or solo agent
 herdr-ai starts is told how to check its provider's usage and, when a limit is
 near and the goal is unfinished, to hand the goal to the next provider with quota: Codex, then Claude, then whichever of Cursor and Kiro
 resets sooner. Antigravity's Gemini is never handed a goal or a team to
-lead; teams spend it on trivial crew work instead.
+lead; teams spend it on crew work, hard tasks included.
 """
 
 import json
@@ -166,7 +166,7 @@ def report(me=None, usage=None, now=None):
         fit = usable(name, usage, now)
         flag = {True: "ok", False: "AT LIMIT", None: "?"}[fit]
         if name == GEMINI:
-            flag += " (Gemini: trivial crew work only)"
+            flag += " (Gemini: crew work, including hard tasks)"
         mark = "*" if name == me else " "
         lines.append(f"{mark} {name:<{width}}  {meters:<34}  {flag}")
     if me == "Star":

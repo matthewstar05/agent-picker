@@ -2,7 +2,7 @@
 
 StarCLI has no quota of its own; it spends the providers'. Its limit is their
 remaining quota weighted by how much work each can do: capacity (how much a
-full quota buys, star.json) times average quality across task kinds. A provider
+full quota buys, star.json) times the intelligence of its strongest routed model. A provider
 at the router's hard stop counts as empty, since StarCLI will not route there.
 
 Two figures come out of it. "now" is what StarCLI can spend right away, from
@@ -37,8 +37,9 @@ def config():
 
 
 def weight(spec):
-    quality = list(spec.get("quality", {}).values()) or [0.8]
-    return float(spec.get("capacity", 1.0)) * sum(quality) / len(quality)
+    best = max((star_router.strength(tier.get("model"), tier.get("effort", ""))[0]
+                for tier in spec.get("tiers", {}).values()), default=star_router.UNKNOWN[0])
+    return float(spec.get("capacity", 1.0)) * best
 
 
 def _left(found, pools, now):

@@ -146,7 +146,7 @@ def _candidate(config, provider, tier, row, effort):
     if provider == "Cursor":
         result["pool"] = model_pool(selected[0]) or result.get("pool") or "cr"
         if result.get("pool") != configured.get("pool"):
-            result.pop("cost", None)
+            result.pop("reach", None)
     return result
 
 

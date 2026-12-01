@@ -351,8 +351,7 @@ class MeshRuntimeTests(unittest.TestCase):
                       "starcli.refresh_meters = lambda *a, **k: None; "
                       "starcli.report_herdr = lambda *a, **k: None; "
                       "config = starcli.star_router.load_config(); "
-                      "config['Claude']['quality'] = dict.fromkeys(starcli.star_router.KINDS, 1); "
-                      "config['Codex']['quality'] = dict.fromkeys(starcli.star_router.KINDS, 0); "
+                      "config['Codex']['models'] = [{'model': 'gpt-6-luna', 'efforts': ['low']}]; "
                       "starcli.star_router.load_config = lambda: config; sys.exit(starcli.main())")
             processes, terminals = [], []
             output = bytearray()

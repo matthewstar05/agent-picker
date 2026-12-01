@@ -274,20 +274,6 @@
       }
     },
     {
-      "id": "gemini-3.8-flash",
-      "name": "Gemini 3.8 Flash",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "high": "gemini-3.8-flash-high",
-        "medium": "gemini-3.8-flash-medium",
-        "low": "gemini-3.8-flash-low"
-      }
-    },
-    {
       "id": "claude-sonnet-4-6",
       "name": "Claude Sonnet 4.6 (Thinking)",
       "efforts": null,

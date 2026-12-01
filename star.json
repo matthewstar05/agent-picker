@@ -1,69 +1,198 @@
 {
-  "_comment": "StarCLI routing defaults. Each provider runs one model per tier; quality is how well its strongest model handles each kind of task (0 to 1); cost is how precious its quota is (1 = a flagship subscription, lower = a cheap or separate pool), set per provider or per tier; capacity is how much work a full quota buys relative to the others, for Star's combined meter; pools marks windows that are separate allowances rather than limits that all bind; images marks providers that can look at attached images (Codex attaches them, Claude reads the file). The router weighs quality against remaining quota, so these are judgments to tune, not benchmarks.",
+  "_comment": "StarCLI routing data. benchmarks are Artificial Analysis Intelligence Index v5.0.2 figures read 2026-11-30 (artificialanalysis.ai/models): index per effort, cost is dollars per index task at the effort in cost_at, tokens is output tokens (millions) over the whole index, used to estimate cost at the other efforts. Each provider lists the models it may route to, the efforts allowed, whether the effort is part of the model id (encoded) and the usage pool it draws from; star_router picks the model and effort per tier. Leave out models billed outside the plan (Fable runs on usage credits). capacity is how much work a full quota buys relative to the others, for Star's combined meter; pools marks windows that are separate allowances; images marks providers that can look at attached images.",
+  "benchmarks": {
+    "gpt-6-2-sol": {
+      "index": {"low": 41, "medium": 52, "high": 55, "xhigh": 56, "max": 57},
+      "tokens": {"low": 7.21, "medium": 14.6, "high": 22.7, "xhigh": 33.3, "max": 60.9},
+      "cost": 1.01,
+      "cost_at": "max"
+    },
+    "gpt-6-2-astra": {
+      "index": {"low": 46, "medium": 57, "high": 60, "xhigh": 62, "max": 62},
+      "tokens": {"low": 6.31, "medium": 12.4, "high": 20, "xhigh": 27.1, "max": 65.8},
+      "cost": 4.0,
+      "cost_at": "max"
+    },
+    "gpt-6-1-terra": {
+      "index": {"low": 29, "medium": 38, "high": 43, "xhigh": 45, "max": 51},
+      "tokens": {"low": 7.19, "medium": 13.6, "high": 20.6, "xhigh": 34.7, "max": 99.4},
+      "cost": 0.96,
+      "cost_at": "max"
+    },
+    "gpt-6-luna": {
+      "index": {"low": 10, "medium": 18, "high": 21, "xhigh": 23, "max": 28},
+      "tokens": {"low": 5.82, "medium": 24.9, "high": 40.5, "xhigh": 56.1, "max": 110},
+      "cost": 0.15,
+      "cost_at": "max"
+    },
+    "claude-fable-5-2": {
+      "index": {"low": 54, "medium": 56, "high": 62, "xhigh": 62, "max": 65},
+      "tokens": {"low": 34.9, "medium": 41, "high": 85.3, "xhigh": 144, "max": 275},
+      "cost": 26.54,
+      "cost_at": "max"
+    },
+    "claude-opus-5-5": {
+      "index": {"low": 35, "medium": 48, "high": 52, "xhigh": 58, "max": 59},
+      "tokens": {"low": 21.1, "medium": 42.5, "high": 56.1, "xhigh": 101, "max": 218},
+      "cost": 10.04,
+      "cost_at": "max"
+    },
+    "claude-sonnet-5-5": {
+      "index": {"low": 26, "medium": 31, "high": 41, "xhigh": 50, "max": 55},
+      "tokens": {"low": 21.3, "medium": 29.4, "high": 54.7, "xhigh": 111, "max": 335},
+      "cost": 10.02,
+      "cost_at": "max"
+    },
+    "claude-haiku-5-5": {
+      "index": {"low": 19, "medium": 25, "high": 30, "xhigh": 35, "max": 37},
+      "tokens": {"low": 29.9, "medium": 52.7, "high": 89.8, "xhigh": 151, "max": 298},
+      "cost": 0.41,
+      "cost_at": "max"
+    },
+    "gemini-4-hydrogen": {
+      "index": {"low": 27, "medium": 41, "high": 51, "xhigh": 54},
+      "tokens": {"low": 20.3, "medium": 54.4, "high": 110, "xhigh": 304},
+      "cost": 3.16,
+      "cost_at": "xhigh"
+    },
+    "gemini-4-neon": {
+      "index": {"low": 44, "medium": 55, "high": 60, "xhigh": 62},
+      "tokens": {"low": 28.3, "medium": 62.9, "high": 123, "xhigh": 283},
+      "cost": 6.44,
+      "cost_at": "xhigh"
+    },
+    "gemini-4-carbon": {
+      "index": {"low": 54, "medium": 58, "high": 60},
+      "tokens": {"low": 83.9, "medium": 124, "high": 205},
+      "cost": 7.76,
+      "cost_at": "high"
+    },
+    "gemini-4-argon": {
+      "index": {"medium": 48, "high": 51},
+      "tokens": {"medium": 81.7, "high": 113},
+      "cost": 7.06,
+      "cost_at": "high"
+    },
+    "gemini-3-8-flash": {
+      "index": {"low": 22, "medium": 30, "high": 31},
+      "tokens": {"medium": 83.9, "high": 126},
+      "cost": 3.02,
+      "cost_at": "high"
+    },
+    "grok-4-7": {
+      "index": {"low": 31, "high": 35, "xhigh": 35},
+      "tokens": {"low": 51.3, "high": 123, "xhigh": 148},
+      "cost": 7.77,
+      "cost_at": "xhigh"
+    }
+  },
   "providers": {
     "Codex": {
       "images": true,
       "capacity": 1.0,
-      "cost": 1.0,
-      "tiers": {
-        "light": {"model": "gpt-6-luna", "effort": "medium"},
-        "standard": {"model": "gpt-6.2-sol", "effort": "medium"},
-        "heavy": {"model": "gpt-6.2-sol", "effort": "high"}
-      },
-      "quality": {"chat": 0.8, "search": 0.85, "mechanical": 0.9, "edit": 0.95, "build": 0.95,
-                  "debug": 0.96, "review": 0.88, "design": 0.86, "write": 0.75, "web": 0.8}
+      "models": [
+        {
+          "model": "gpt-6.2-astra",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "gpt-6-luna",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        }
+      ]
     },
     "Claude": {
       "images": true,
       "capacity": 1.0,
-      "cost": 1.0,
-      "tiers": {
-        "light": {"model": "claude-haiku-5-5", "effort": "low"},
-        "standard": {"model": "claude-sonnet-5-5", "effort": "medium"},
-        "heavy": {"model": "claude-opus-5-5", "effort": "high"}
-      },
-      "quality": {"chat": 0.92, "search": 0.85, "mechanical": 0.85, "edit": 0.92, "build": 0.93,
-                  "debug": 0.92, "review": 0.95, "design": 0.96, "write": 0.96, "web": 0.88}
+      "models": [
+        {
+          "model": "claude-opus-5-5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        }
+      ]
     },
     "Kiro": {
       "capacity": 0.5,
-      "cost": 0.7,
-      "tiers": {
-        "light": {"model": "claude-sonnet-5.5", "effort": "low"},
-        "standard": {"model": "claude-sonnet-5.5", "effort": "medium"},
-        "heavy": {"model": "claude-opus-5.5", "effort": "high"}
-      },
-      "quality": {"chat": 0.86, "search": 0.8, "mechanical": 0.82, "edit": 0.87, "build": 0.88,
-                  "debug": 0.86, "review": 0.88, "design": 0.89, "write": 0.88, "web": 0.7}
+      "models": [
+        {
+          "model": "claude-opus-5.5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "claude-sonnet-5.5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        },
+        {
+          "model": "claude-haiku-5.5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"]
+        }
+      ]
     },
     "Cursor": {
       "capacity": 0.6,
       "pools": true,
-      "cost": 0.8,
-      "tiers": {
-        "light": {"model": "auto", "pool": "cr", "cost": 0.4},
-        "standard": {"model": "grok-4.7-high", "pool": "cr"},
-        "heavy": {"model": "claude-opus-5-5-high", "pool": "ex"}
-      },
-      "quality": {"chat": 0.8, "search": 0.82, "mechanical": 0.85, "edit": 0.86, "build": 0.86,
-                  "debug": 0.84, "review": 0.8, "design": 0.8, "write": 0.76, "web": 0.72}
+      "models": [
+        {
+          "model": "grok-4.7",
+          "efforts": ["xhigh"],
+          "encoded": true,
+          "pool": "cr"
+        },
+        {
+          "model": "gemini-4-neon",
+          "efforts": ["low", "medium", "high", "xhigh"],
+          "encoded": true,
+          "pool": "ex"
+        },
+        {
+          "model": "gemini-4-carbon",
+          "efforts": ["low", "medium", "high"],
+          "encoded": true,
+          "pool": "ex"
+        },
+        {
+          "model": "claude-opus-5-5",
+          "efforts": ["low", "medium", "high", "xhigh", "max"],
+          "encoded": true,
+          "pool": "ex"
+        }
+      ]
     },
     "Grok Bot": {
       "explicit_only": true,
       "usage_provider": "Cursor",
       "tiers": {
-        "standard": {"model": "provider-managed", "pool": "gb"}
-      },
-      "quality": {}
+        "standard": {
+          "model": "provider-managed",
+          "pool": "gb"
+        }
+      }
     },
     "Antigravity": {
-      "capacity": 0.3,
-      "cost": 0.3,
-      "tiers": {
-        "light": {"model": "gemini-3.8-flash-high"}
-      },
-      "only": ["chat", "search", "mechanical"],
-      "quality": {"chat": 0.72, "search": 0.78, "mechanical": 0.8}
+      "capacity": 0.5,
+      "models": [
+        {
+          "model": "gemini-4-hydrogen",
+          "efforts": ["low", "medium", "high", "xhigh"],
+          "encoded": true
+        }
+      ]
     }
   }
 }

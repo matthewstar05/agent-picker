@@ -20,6 +20,20 @@ _live = {}
 SCHEMA_VERSION = 3
 EFFORT = re.compile(r"-(minimal|none|low|medium|high|xhigh|max|ultra)(?=-fast$|$)")
 
+# Models no longer offered, by provider, and what takes over for a saved choice.
+DEPRECATED = {"Antigravity": {"gemini-3.8-flash": "gemini-4-hydrogen"}}
+
+
+def replacement(provider, model, effort=""):
+    """What a deprecated model becomes, with the effort kept in its id; else None."""
+    base = EFFORT.sub("", str(model or ""))
+    new = DEPRECATED.get(provider, {}).get(base)
+    if not new:
+        return None
+    found = EFFORT.search(model)
+    level = found.group(1) if found else effort
+    return new + "-" + (level if level in ("low", "medium", "high", "xhigh") else "high")
+
 
 def read(path):
     try:
@@ -134,7 +148,9 @@ def load_rows(agent):
     rows = _live.get(name) or cached_entry(name).get("models") or read(ROOT / "models.json").get(name)
     if not isinstance(rows, list):
         rows = []
-    return [dict(row) for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
+    gone = DEPRECATED.get(name, {})
+    return [dict(row) for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)
+            and row["id"] not in gone]
 
 
 _EFFORT_TITLE = {"minimal": "Minimal", "none": "None", "low": "Low", "medium": "Medium",

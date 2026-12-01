@@ -318,7 +318,7 @@
       },
       "crew": {
         "model": "grok-4.7",
-        "effort": "high"
+        "effort": "xhigh"
       },
       "bottom": {
         "model": "grok-4.7-fast",

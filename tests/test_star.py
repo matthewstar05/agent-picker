@@ -90,21 +90,21 @@ class RankTests(unittest.TestCase):
     def rank(self, prompt, usage, **kw):
         return star_router.rank(star_router.classify(prompt), usage, kw.pop("installed", ALL), now=NOW, **kw)
 
-    def test_quality_decides_when_quota_is_even(self):
+    def test_heavy_work_goes_to_the_strongest_value_when_quota_is_even(self):
         choices, _ = self.rank("design a plugin architecture across the whole codebase", fresh())
-        self.assertEqual(choices[0].provider, "Claude")
-        self.assertEqual(choices[0].model, "claude-opus-5-5")
+        self.assertEqual((choices[0].provider, choices[0].model), ("Codex", "gpt-6.2-astra"))
         choices, _ = self.rank("fix the failing test, it throws KeyError", fresh())
-        self.assertEqual(choices[0].provider, "Codex")
+        self.assertEqual((choices[0].provider, choices[0].model), ("Codex", "gpt-6.2-sol"))
+        self.assertIn("intelligence 55", choices[0].why)
 
     def test_quota_about_to_reset_is_spent_first(self):
         usage = fresh()
-        # Codex: 60% of its 5h window left and it resets in 30 minutes; its week is fine.
+        # Claude: 60% of its 5h window left and it resets in 30 minutes; its week is fine.
         before, _ = self.rank("review my diff for security issues", fresh())
-        self.assertEqual(before[0].provider, "Claude")
-        usage["Codex"] = meter(("5h", 40, 0.5 * HOUR), ("wk", 10, 6 * DAY))
+        self.assertEqual(before[0].provider, "Codex")
+        usage["Claude"] = meter(("5h", 40, 0.5 * HOUR), ("wk", 10, 6 * DAY))
         choices, _ = self.rank("review my diff for security issues", usage)
-        self.assertEqual(choices[0].provider, "Codex")
+        self.assertEqual(choices[0].provider, "Claude")
         self.assertIn("expires in", choices[0].why)
 
     def test_expiring_quota_counts_less_when_the_week_is_tight(self):
@@ -123,15 +123,67 @@ class RankTests(unittest.TestCase):
         self.assertNotIn("Codex", skipped)
         self.assertIn("Codex", [c.provider for c in choices])
 
-    def test_gemini_only_takes_trivial_work(self):
-        _, skipped = self.rank("fix the failing test, it throws KeyError", fresh())
-        self.assertIn("Antigravity", skipped)
-        choices, _ = self.rank("run the tests", fresh())
-        self.assertIn("Antigravity", [c.provider for c in choices])
+    def test_hydrogen_takes_real_work(self):
+        for prompt, model in (("fix the failing test, it throws KeyError", "gemini-4-hydrogen-high"),
+                              ("design a plugin architecture across the whole codebase", "gemini-4-hydrogen-xhigh")):
+            choices, skipped = self.rank(prompt, fresh())
+            self.assertNotIn("Antigravity", skipped)
+            self.assertEqual(next(c.model for c in choices if c.provider == "Antigravity"), model)
+        usage = fresh()
+        for name in ("Codex", "Claude", "Kiro", "Cursor"):   # the others are tight
+            usage[name] = meter(("wk", 88, 5 * DAY), ("mo", 88, 25 * DAY), ("cr", 88, 25 * DAY), ("ex", 88, 25 * DAY))
+        choices, _ = self.rank("fix the failing test, it throws KeyError", usage)
+        self.assertEqual(choices[0].provider, "Antigravity")
 
-    def test_trivial_work_prefers_cheap_pools(self):
-        choices, _ = self.rank("run the tests", fresh())
-        self.assertIn(choices[0].provider, ("Cursor", "Antigravity"))
+    def test_grunt_work_goes_to_grok_xhigh_while_its_pool_has_room(self):
+        for prompt in ("run the tests", "find where the parser is defined", "thanks", "what is 2 + 2",
+                       "quick typo fix in README.md"):
+            choices, _ = self.rank(prompt, fresh())
+            self.assertEqual((choices[0].provider, choices[0].model, choices[0].pool),
+                             ("Cursor", "grok-4.7-xhigh", "cr"), prompt)
+        usage = fresh()
+        usage["Cursor"] = meter(("cr", 95, 15 * DAY), ("ex", 10, 15 * DAY))
+        choices, skipped = self.rank("run the tests", usage)
+        self.assertIn("Cursor", skipped)
+        self.assertNotEqual(choices[0].provider, "Cursor")
+
+    def test_short_hard_questions_are_not_grunt_work(self):
+        task = star_router.classify("prove this algorithm terminates")
+        self.assertEqual(task.tier, "standard")
+        choices, _ = self.rank("prove this algorithm terminates", fresh())
+        self.assertNotIn("grok", choices[0].model)
+
+    def test_strength_reads_every_spelling_and_scales_cost_with_effort(self):
+        self.assertEqual(star_router.strength("claude-opus-5.5", "high"), star_router.strength("claude-opus-5-5-high"))
+        self.assertEqual(star_router.strength("grok-4.7-xhigh")[0], 35)
+        self.assertEqual(star_router.strength("gemini-4-hydrogen-high")[0], 51)
+        index, price = star_router.strength("gpt-6.2-sol", "high")
+        self.assertEqual(index, 55)
+        self.assertAlmostEqual(price, 1.01 * 22.7 / 60.9)
+        self.assertEqual(star_router.strength("some-new-model"), star_router.UNKNOWN)
+
+    def test_every_routed_model_is_benchmarked_and_on_plan(self):
+        for name, spec in star_router.load_config().items():
+            for tier, model in spec["tiers"].items():
+                if name == "Grok Bot":
+                    continue
+                self.assertNotEqual(star_router.strength(model["model"], model.get("effort", "")),
+                                    star_router.UNKNOWN, (name, tier))
+                self.assertNotIn("fable", model["model"])      # billed as usage credits
+                self.assertNotIn("3.8-flash", model["model"])
+
+    def test_smarter_or_cheaper_is_worth_more(self):
+        for tier in star_router.TIERS:
+            self.assertGreater(star_router.value(55, 1, 0.7, tier), star_router.value(45, 1, 0.7, tier))
+            self.assertGreater(star_router.value(50, 1, 0.7, tier), star_router.value(50, 4, 0.7, tier))
+
+    def test_models_the_account_lost_are_not_routed(self):
+        config = star_router.load_config()
+        rows = {"Codex": [{"id": "gpt-6.2-sol"}], "Claude": [], "Kiro": [{"id": "something-else"}]}
+        limited = star_router.restrict(config, lambda name: rows.get(name, []))
+        self.assertEqual({m["model"] for m in limited["Codex"]["tiers"].values()}, {"gpt-6.2-sol"})
+        for name in ("Claude", "Kiro", "Antigravity"):
+            self.assertEqual(limited[name]["tiers"], config[name]["tiers"])
 
     def test_pinned_down_and_sticky(self):
         choices, _ = self.rank("fix the bug", fresh(), pinned="Kiro")
@@ -1013,7 +1065,7 @@ class StarSessionTests(unittest.TestCase):
         task, choices, skipped = star.route("ship it")
         self.assertEqual(task.tier, "heavy")
         self.assertTrue(all(c.tier == "heavy" for c in choices))
-        self.assertIn("Antigravity", skipped)
+        self.assertIn("Antigravity", [c.provider for c in choices])
         self.assertIn("orchestration", task.reasons[-1])
         star.member.role = "crew"
         self.assertEqual(star.route("run the tests")[0].tier, "light")
@@ -1080,7 +1132,7 @@ class StarSessionTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(star.last[0].tier, "heavy")
         args = json.loads((self.dir / "Codex.log").read_text().splitlines()[0])
-        self.assertEqual(args[args.index("--effort") + 1], "high")
+        self.assertEqual(args[args.index("--effort") + 1], "xhigh")
         self.assertFalse(list(star_mesh.MEMBERS.glob("*.json")))
 
 
@@ -1161,7 +1213,7 @@ class StarMeterTests(unittest.TestCase):
     def test_resets_row_shrinks_to_fit(self):
         info = star_meter.summary(fresh(), ALL, self.AGENTS, NOW)
         wide = "".join(ch for ch, _ in star_meter.resets_row(info, 120, None, NOW))
-        self.assertTrue(wide.startswith("● Claude 2h 30m"), wide)
+        self.assertTrue(wide.startswith("● Codex 2h 30m"), wide)
         self.assertIn("Gemini", wide)
         narrow = "".join(ch for ch, _ in star_meter.resets_row(info, 16, None, NOW))
         self.assertTrue(narrow.startswith("●2h"), narrow)

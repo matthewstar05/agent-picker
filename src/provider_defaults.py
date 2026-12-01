@@ -110,6 +110,9 @@ def apply(agent, values):
     set_fast = agent["name"] == "Codex" and "fast_mode" in values
     values = dict(baseline, **values)
     model, effort = values["model"], values["effort"]
+    newer = model_catalog.replacement(agent["name"], model, effort) if isinstance(model, str) else None
+    if newer:
+        model, effort = newer, "provider default"
     if not isinstance(model, str) or not model.strip() or any(ord(c) < 32 for c in model):
         raise ValueError(f"{agent['name']}: model must be a nonempty model identifier")
     if effort not in EFFORTS + ("provider default", "minimal", "none"):
