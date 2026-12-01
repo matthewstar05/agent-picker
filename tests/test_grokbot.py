@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -397,6 +398,38 @@ class GrokBotTests(unittest.TestCase):
                     self.assertTrue(output.getvalue().endswith("\x1b]2;\x07"))
                 else:
                     self.assertNotIn("\x1b]2;", output.getvalue())
+
+    def test_rex_title_follows_each_prompt_and_resumes_the_saved_task(self):
+        from grokbot_ui import CursorInput, Working
+
+        def complete_turn(turn, draft, **_):
+            self.gateway.entries.clear()
+            turn()
+            return draft
+
+        inputs = ["review calendar sync", "/clear", "/resume " + BOT, "check GitHub status", "/quit"]
+        with patch.dict(os.environ, REX_SESSION="session:rex"), \
+             patch.object(cli, "Gateway", return_value=self.gateway), \
+             patch.object(cli.sys.stdin, "isatty", return_value=True), \
+             patch.object(CursorInput, "read", side_effect=inputs), \
+             patch.object(Working, "run", side_effect=complete_turn), \
+             contextlib.redirect_stdout(io.StringIO()) as output, \
+             patch.object(output, "isatty", return_value=True):
+            self.assertEqual(cli.main(["--cloud", "--workspace", str(self.root), "--timeout", "2"]), 0)
+        self.assertEqual(re.findall(r"\x1b\]2;([^\x07]*)\x07", output.getvalue()),
+                         ["Grok Bot", "Review calendar sync", "Grok Bot", "Review calendar sync",
+                          "Check GitHub status", ""])
+
+    def test_rex_task_title_is_short_and_uses_the_first_printable_line(self):
+        self.assertEqual(cli.pane_title("\n\x1b]2;wrong\x07\x1b[32mcheck  calendar\x00\x9d\x1b[0m\ncontext"),
+                         "Check calendar")
+        self.assertEqual(cli.pane_title("界" * 80), "界" * 23 + "…")
+        self.assertEqual(cli.pane_title("\x1b[31m\x07"), "Grok Bot")
+
+    def test_saved_rex_title_prefers_the_pending_goal_over_the_last_message(self):
+        self.assertEqual(cli.saved_task({"messages": [{"user": "Earlier task"}],
+                                         "pending": {"text": "[Goal, step 2] helper prompt"},
+                                         "goal": {"text": "Fix calendar sync"}}), "Fix calendar sync")
 
     def test_piped_stdin_joins_a_prompt_argument(self):
         with patch.object(cli, "Gateway", return_value=self.gateway), patch.object(cli, "select_machine", return_value=MACHINE), \

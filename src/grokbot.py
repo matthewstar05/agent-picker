@@ -40,6 +40,25 @@ def clean(text):
     return CONTROL.sub("", str(text or ""))
 
 
+def pane_title(text=None):
+    """Use the first line of the task as a compact, terminal-safe Rex title."""
+    from grokbot_ui import cell_width_of, fit_cells
+    line = next((line for line in clean(text).splitlines() if line.strip()), "")
+    printable = "".join(ch for ch in line.expandtabs() if ch.isprintable())
+    title = " ".join(printable.split())[:96]
+    title = title[:1].upper() + title[1:]
+    return (fit_cells(title, 48) if cell_width_of(title) > 48 else title) or "Grok Bot"
+
+
+def saved_task(session):
+    session = session or {}
+    messages = session.get("messages") or []
+    task = (session.get("pending") or {}).get("text") or (messages[-1]["user"] if messages else "")
+    if task.startswith(("[Goal]", "[Goal, step ")):
+        return (session.get("goal") or {}).get("text")
+    return task
+
+
 def live_dir():
     """A file per running Grok Bot turn, so the usage panel can light up its bar."""
     return state_dir() / "grokbot" / "live"
@@ -996,6 +1015,11 @@ def main(argv=None):
     gateway, conversation = Gateway(), None
     output = Output(args.output_format, interactive=not args.printing and sys.stdin.isatty(), verbose=args.verbose)
     rex_title = False
+
+    def show_pane_title(text=None):
+        if rex_title:
+            print("\x1b]2;" + pane_title(text) + "\x07", end="", flush=True)
+
     if command not in ("usage", "ls", "machines"):
         gateway.warm()      # EnsureSandBox overlaps the machine lookup and the user's typing
     try:
@@ -1051,7 +1075,7 @@ def main(argv=None):
         from grokbot_ui import CursorInput, Working, chip as ui_chip, fg as ui_fg, goal_line
         if os.environ.get("REX_SESSION") and sys.stdout.isatty():
             rex_title = True
-            print("\x1b]2;Grok Bot\x07", end="", flush=True)
+            show_pane_title(saved_task(session))
         banner(cwd, session, mode)
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
@@ -1084,7 +1108,7 @@ def main(argv=None):
                     print(goal_line(f" ◎ /goal · step {goal.step} ", summary))
                     output.answer = ""
                     try:
-                        interrupted = working(text)
+                        interrupted = working(text, title_text=goal.text)
                     except GrokError as exc:
                         print(clean(str(exc)), file=sys.stderr)
                         goal.pause("after an error")
@@ -1104,9 +1128,11 @@ def main(argv=None):
             elif goal.state == "paused":
                 print(ui_fg("goal", "◎ Goal paused", True) + ui_fg("note", " " + goal.detail + ". /goal resume continues it.") + "\n")
 
-        def working(text=None):
+        def working(text=None, title_text=None):
             """One turn on a thread with the input box still live (Codex style)."""
             nonlocal draft
+            if text:
+                show_pane_title(text if title_text is None else title_text)
             output.sink, conversation.wait, conversation.ask = runner.emit, runner.wait, runner.ask
             try:
                 draft = runner.run(lambda: conversation.turn(text), draft, cwd=str(cwd), hint=hint)
@@ -1155,6 +1181,7 @@ def main(argv=None):
                 elif verb in ("new", "clear"):
                     conversation.session = None
                     goal.clear()
+                    show_pane_title()
                     banner(cwd, None, conversation.where)   # a fresh screen, like Claude Code's /clear
                     print("New conversation. Your next task creates a separate bot.")
                 elif verb == "resume":
@@ -1164,6 +1191,7 @@ def main(argv=None):
                     conversation.session, conversation.machine = resumed, machine
                     conversation.where = mode
                     goal = Goal(resumed.get("goal"))
+                    show_pane_title(saved_task(resumed))
                     if conversation.session.get("pending"):
                         resume_working()
                     print("Resumed " + conversation.session["id"])
@@ -1200,13 +1228,14 @@ def main(argv=None):
                     print("Unknown command. Use /help.")
             elif prompt:
                 output.answer = ""
+                title_text = prompt
                 attachments = editor.attached(prompt)
                 for number, path in editor.images.items():
                     prompt = prompt.replace("[Image #" + str(number) + "]", json.dumps(path))
                 if attachments:
                     prompt += "\nAttached local file paths: " + json.dumps(attachments)
                 try:
-                    working(prompt)
+                    working(prompt, title_text=title_text)
                 except GrokError as exc:
                     print(clean(str(exc)), file=sys.stderr)
             prompt = ""
