@@ -23,6 +23,12 @@ class ParseIntentTests(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 self.assertEqual(star_model_intent.parse(prompt).provider, provider)
 
+    def test_gemini_4_models_by_name(self):
+        intent = star_model_intent.parse("use gemini-4-hydrogen-high for this task")
+        self.assertEqual((intent.provider, intent.model_id, intent.effort),
+                         ("Antigravity", "gemini-4-hydrogen-high", "high"))
+        self.assertEqual(star_model_intent.parse("use gemini-4-neon for this").model_id, "gemini-4-neon")
+
     def test_model_aliases_and_versions(self):
         intent = star_model_intent.parse("using opus 55 for this task")
         self.assertIsNone(intent.provider)

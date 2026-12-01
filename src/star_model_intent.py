@@ -52,7 +52,7 @@ _EXACT = re.compile(
     re.IGNORECASE,
 )
 _EXACT_GEMINI = re.compile(
-    r"^\s*gemini[- ](?P<version>\d{1,2}(?:[.-]\d{1,2})?)[- ](?P<variant>flash|pro|ultra)"
+    r"^\s*gemini[- ](?P<version>\d{1,2}(?:[.-]\d{1,2})?)[- ](?P<variant>flash|pro|ultra|hydrogen|carbon|argon|neon)"
     r"(?:[- ](?P<effort>" + _EFFORT_PATTERN + r"))?",
     re.IGNORECASE,
 )

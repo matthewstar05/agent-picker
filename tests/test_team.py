@@ -62,7 +62,7 @@ class TeamTests(unittest.TestCase):
 
     def test_individual_and_plain_summaries_name_the_picker_model(self):
         # Fixture picker defaults (Claude's "opus" alias); the label shows the model as launched.
-        expected = {"Claude": "opus", "Codex": "gpt-6.2-sol", "Antigravity": "gemini-3.8-flash-high",
+        expected = {"Claude": "opus", "Codex": "gpt-6.2-sol", "Antigravity": "gemini-4-hydrogen-high",
                     "Cursor": "grok-4.7", "Kiro": "claude-opus-5.5"}
         for name, text in expected.items():
             for kind in (team.INDIVIDUAL, team.OFF):

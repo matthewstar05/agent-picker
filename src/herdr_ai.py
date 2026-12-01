@@ -28,9 +28,9 @@ each other's panes (see team.peer_brief). Orchestrator-crew is the lead and crew
 
 A provider's team is a lead agent on Sol or Opus beside four crew agents on a
 cheaper model (the "team" entry in agents.json, which herdr-ai's → edits locally). The lead is the provider's own
-strongest model, except that an Antigravity team, whose Gemini Flash should not
+strongest model, except that an Antigravity team, whose Gemini should not
 orchestrate, is led by Codex, Claude, Cursor or Kiro, whichever has quota first.
-Other teams put Gemini Flash in crew4, on Antigravity's separate quota, for
+Other teams put Gemini in crew4, on Antigravity's separate quota, for
 trivial tasks. The lead is told to delegate through herdr (see team.py):
 
   +--------------+--------------+--------------+
@@ -342,7 +342,7 @@ def star_member_args(name, role):
 def layout_commands(team, panes, lead=None, gemini=False, mode=None, providers=None):
     """role -> picker arguments for a layout's panes. team is the crew's provider, or
     None for Standard; lead is the lead's provider (team by default); gemini puts
-    Antigravity's Gemini Flash in crew4. mode INDIVIDUAL runs every agent pane as a
+    Antigravity's Gemini in crew4. mode INDIVIDUAL runs every agent pane as a
     peer of team, or of providers[role] for a pane that handed off; mode OFF does the
     same with no instructions."""
     if not team:
@@ -388,7 +388,7 @@ def layout_commands(team, panes, lead=None, gemini=False, mode=None, providers=N
 
 def team_plan(team, mode=None):
     """{"lead": provider, "gemini": bool} for a new team of team's crew: who leads it,
-    and whether Gemini Flash takes crew4. Antigravity crews are led by the best
+    and whether Gemini takes crew4. Antigravity crews are led by the best
     orchestrator with quota; other providers lead their own crew. With the system
     prompt off or individual (the setting, unless mode says otherwise) there is no
     lead or Gemini crew: {"lead": team, "gemini": False, "mode": "off"|"individual"}."""

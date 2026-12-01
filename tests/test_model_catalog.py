@@ -81,16 +81,16 @@ class CatalogTests(unittest.TestCase):
 
     def test_antigravity_gemini_effort_is_the_model(self):
         agent = self.agent("Antigravity")
-        self.assertEqual(defaults.current(agent)["model"], "gemini-3.8-flash-high")
+        self.assertEqual(defaults.current(agent)["model"], "gemini-4-hydrogen-high")
         menu = defaults.Menu(agent)
         ids = [row["id"] for row in menu.models()]
-        self.assertIn("gemini-3.8-flash-low", ids)
+        self.assertIn("gemini-4-hydrogen-low", ids)
         self.assertNotIn("effort", menu.fields())
         menu.handle("left")
         menu.handle("right")
-        self.assertEqual(menu.values["model"], "gemini-3.8-flash-high")
-        defaults.apply(agent, dict(menu.values, model="gemini-3.8-flash-low"))
-        self.assertEqual(defaults.option(agent["argv"], ("--model",)), "gemini-3.8-flash-low")
+        self.assertEqual(menu.values["model"], "gemini-4-hydrogen-high")
+        defaults.apply(agent, dict(menu.values, model="gemini-4-hydrogen-low"))
+        self.assertEqual(defaults.option(agent["argv"], ("--model",)), "gemini-4-hydrogen-low")
         self.assertEqual(defaults.option(agent["argv"], ("--effort",)), "")
 
     def test_cursor_gemini_model_has_no_separate_effort(self):

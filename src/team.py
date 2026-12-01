@@ -12,9 +12,9 @@ row edits the lead's and the crew's model and effort, saved as the provider's
 "team" in the local config, apart from the picker's defaults.
 
 A team is one lead agent beside four crew agents. The lead always runs Sol or
-Opus: the provider's strongest model, or for Antigravity, whose Gemini Flash
+Opus: the provider's strongest model, or for Antigravity, whose Gemini
 should not orchestrate, the best other provider with quota (see handoff). The
-crew run the team provider's cheaper model, except that crew4 runs Gemini Flash
+crew run the team provider's cheaper model, except that crew4 runs Gemini
 on Antigravity's separate quota for trivial tasks when Antigravity is installed.
 Every member is told to watch its usage; a lead near a limit hands its goal on.
 The lead
@@ -183,14 +183,14 @@ def gemini_work(them="it", they="it"):
 def crew_line(agent, crew, crew_agent, gemini):
     """Who the four workers are, and what each kind is good for."""
     if crew_agent["name"] == handoff.GEMINI:
-        return (f"All four run Gemini Flash on Antigravity's own quota, separate from yours. Gemini Flash is "
+        return (f"All four run Gemini on Antigravity's own quota, separate from yours. Gemini is "
                 f"fast but much weaker than you. {gemini_work('them', 'they')} Split bigger jobs into small, exact steps.")
     model = crew_agent["team"]["crew"]["model"]
     mates = [p for p in crew if p != gemini]
     line = (f"{', '.join(mates)} run {crew_agent['name']} {model}, a cheaper model than yours"
             + (" that shares your usage limit." if crew_agent["name"] == agent["name"] else "."))
     if gemini:
-        line += (f" {gemini} runs Gemini Flash on Antigravity's separate quota, so work sent there spares "
+        line += (f" {gemini} runs Gemini on Antigravity's separate quota, so work sent there spares "
                  f"yours. It is much weaker. {gemini_work()}")
     return line
 

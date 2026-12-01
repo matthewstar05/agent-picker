@@ -58,7 +58,7 @@ class DefaultsTests(unittest.TestCase):
             values = dict(defaults.current(agent), effort="low", bypass_permissions=False)
             defaults.apply(agent, values)
             if name == "Antigravity":
-                self.assertEqual(defaults.current(agent)["model"], "gemini-3.8-flash-high")
+                self.assertEqual(defaults.current(agent)["model"], "gemini-4-hydrogen-high")
                 self.assertEqual(defaults.option(agent["argv"], ("--effort",)), "")
             else:
                 self.assertEqual(defaults.current(agent)["effort"], "low", name)

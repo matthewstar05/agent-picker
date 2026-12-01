@@ -226,24 +226,24 @@
       ]
     ],
     "bar_span": 1.0,
-    "model": "gemini-3.8-flash-high",
-    "short": "gemini flash",
+    "model": "gemini-4-hydrogen-high",
+    "short": "gemini hydrogen",
     "color": [
       255,
       255,
       255
     ],
-    "detail": "gemini-3.8-flash-high",
+    "detail": "gemini-4-hydrogen-high",
     "team": {
       "crew": {
-        "model": "gemini-3.8-flash-high",
+        "model": "gemini-4-hydrogen-high",
         "effort": "provider default"
       }
     },
     "argv": [
       "agy",
       "--model",
-      "gemini-3.8-flash-high",
+      "gemini-4-hydrogen-high",
       "--dangerously-skip-permissions"
     ],
     "detect": [
