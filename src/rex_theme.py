@@ -1,7 +1,6 @@
-"""Rex's terminal theme, a richer version of the colors bloom.py gives Ghostty:
-white text takes the color fs labels folders with in that theme (the Rex text
-setting keeps it white), and backgrounds and accents are stronger. Themes with
-no color to lend (brand, rainbow, mono) stay black and white.
+"""Rex's terminal theme uses near-black backgrounds and richer accents.
+Themed text takes its hue from the fs folder labels. The Rex text setting can
+keep it white, and neutral themes use white text with a black background.
 
 While the Bloom backdrop or its Herdr colors are on, agent-picker's screens in
 Rex import these colors as a Rex theme named "Agent Picker" and select it,
@@ -30,7 +29,9 @@ from file_lock import flock, LOCK_EX, LOCK_NB
 
 NAME = "Agent Picker"       # Rex names an imported theme after its file
 RETRY = 30
-ACCENT_CONTRAST, DIM_CONTRAST = 5.0, 3.5
+TEXT_CONTRAST, ACCENT_CONTRAST, DIM_CONTRAST = 7.0, 5.0, 3.5
+BACKGROUND_STRENGTH = 0.40
+TEXT_SATURATION = 1.15
 _retry_at = 0.0
 
 
@@ -126,30 +127,33 @@ def vivid(want, text=None):
     color white text takes, or None to leave it."""
     stops = want["stops"]
     colors, palette, _ = bloom.interface(stops, want["tint"])
-    fixed = "background" in want
-    if fixed:
-        colors["background"] = want["background"]
+    plain = bloom.neutral(stops)
+    if want["tint"] and not plain:
+        tint = rich(stops[0])
+        colors["background"] = bloom.hexa(shade(tint, 0.17))
+        colors["selection-background"] = bloom.hexa(shade(tint, 0.42))
+        palette[0] = bloom.hexa(shade(tint, 0.22))
+    background = blend((0, 0, 0), bloom.rgb(want.get("background", colors["background"])), BACKGROUND_STRENGTH)
+    colors["background"] = colors["cursor-text"] = bloom.hexa(background)
+    palette[0] = bloom.hexa(blend((0, 0, 0), bloom.rgb(palette[0]), BACKGROUND_STRENGTH))
     if text:
-        colors["foreground"] = palette[7] = palette[15] = bloom.hexa(text)
-    if bloom.neutral(stops):
+        ink = readable(rich(text, TEXT_SATURATION), background, TEXT_CONTRAST)
+        colors["foreground"] = palette[7] = palette[15] = bloom.hexa(ink)
+    if plain:
+        for index in (1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14):
+            color = rich(bloom.rgb(palette[index]), TEXT_SATURATION)
+            palette[index] = bloom.hexa(readable(color, background, ACCENT_CONTRAST))
         return colors, palette
-    first, middle, last = (rich(stops[i]) for i in (0, len(stops) // 2, -1))
-    if want["tint"]:
-        if not fixed:
-            colors["background"] = bloom.hexa(shade(first, 0.17))
-        colors["selection-background"] = bloom.hexa(shade(first, 0.42))
-        palette[0] = bloom.hexa(shade(first, 0.22))
-    background = bloom.rgb(colors["background"])
+    first, middle, last = (rich(stops[i], 1.32) for i in (0, len(stops) // 2, -1))
     white = (255, 255, 255)
     ink = bloom.rgb(colors["foreground"])
     colors.update({"selection-foreground": bloom.hexa(
         readable(blend(ink, white, 0.45), bloom.rgb(colors["selection-background"]), 4.5)),
-        "cursor-color": bloom.hexa(readable(last, background, ACCENT_CONTRAST)),
-        "cursor-text": colors["background"]})
+        "cursor-color": bloom.hexa(readable(last, background, ACCENT_CONTRAST))})
     palette[8] = bloom.hexa(readable(blend(background, ink, 0.5), background, DIM_CONTRAST))
     # Red, green and yellow keep their meaning; blue, magenta and cyan are the theme's.
     for index in (1, 2, 3):
-        strong = readable(rich(bloom.rgb(palette[index]), 1.25), background, ACCENT_CONTRAST)
+        strong = readable(rich(bloom.rgb(palette[index]), 1.36), background, ACCENT_CONTRAST)
         palette[index], palette[index + 8] = bloom.hexa(strong), bloom.hexa(blend(strong, white, 0.3))
     for index, color in ((4, middle), (5, first), (6, last)):
         strong = readable(color, background, ACCENT_CONTRAST)

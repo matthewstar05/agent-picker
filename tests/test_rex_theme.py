@@ -101,12 +101,12 @@ print("rex_theme" in sys.modules)
         themes.reload(force=True)
         for theme in themes.THEMES:
             stops = theme["stops"]
-            if bloom.neutral(stops):
-                continue
             for tint in (True, False):
                 with self.subTest(theme=theme["name"], tint=tint):
                     colors, palette = rex_theme.vivid({"stops": stops, "tint": tint}, rex_theme.label(theme["name"]))
                     rgb = {k: bloom.rgb(v) for k, v in colors.items()}
+                    self.assertLess(max(rgb["background"]), 20)
+                    self.assertEqual(rgb["cursor-text"], rgb["background"])
                     self.assertGreaterEqual(rex_theme.contrast(rgb["foreground"], rgb["background"]), 7)
                     self.assertGreaterEqual(
                         rex_theme.contrast(rgb["selection-foreground"], rgb["selection-background"]), 4.4)
@@ -116,8 +116,9 @@ print("rex_theme" in sys.modules)
 
     def test_matrix_vapor_and_ember_have_their_own_backgrounds(self):
         preferences.put(bloom.COLORS.key, True)
-        for name, background, text in (("matrix", "#000000", "#00ff41"), ("vapor", "#000000", "#ff8ed6"),
-                                       ("ember", "#150403", "#ffda70")):
+        for name, background, text in (("matrix", "#000000", "#00ff41"), ("vapor", "#000000", "#ff7dd0"),
+                                       ("ember", "#080201", "#ffd45b"), ("latte", "#110803", "#f3be83"),
+                                       ("rose", "#03110b", "#ff8d8d")):
             preferences.put("usage.theme", name)
             self.assertTrue(rex_theme.sync())
             self.assertIn(f"background = {background}", self.file())
@@ -137,7 +138,10 @@ print("rex_theme" in sys.modules)
     def test_themes_without_color_stay_black_and_white(self):
         for name in ("brand", "rainbow", "mono"):
             want = {"stops": themes.stops(name), "tint": True}
-            self.assertEqual(rex_theme.vivid(want), bloom.interface(want["stops"], True)[:2])
+            colors, palette = rex_theme.vivid(want)
+            self.assertEqual(colors, bloom.MONO_GHOSTTY)
+            for index, value in bloom.MONO_PALETTE.items():
+                self.assertEqual(palette[index], value)
             self.assertIn(rex_theme.label(name), (None, (255, 255, 255)))
 
     def test_follows_the_usage_theme_without_the_picture(self):
