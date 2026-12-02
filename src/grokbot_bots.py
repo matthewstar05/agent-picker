@@ -19,7 +19,12 @@ from star_input import cell_width, fuzzy
 RESET = "\x1b[0m"
 CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))|[\x00-\x08\x0b-\x1f\x7f]")
 INK, DIM, PINK, RULE = (225, 225, 230), (135, 135, 145), (240, 130, 175), (70, 70, 76)
-ROSE, GREEN, BLUE = (235, 165, 200), (130, 215, 150), (110, 165, 245)   # idle, working and ready, as in Codex
+GREEN, BLUE, GREY = (130, 215, 150), (59, 130, 246), (128, 128, 128)   # working, unread and read, as in Codex
+# Title colors only tell bots apart, as in Codex: each bot keeps one for life,
+# picked from its id. They say nothing about state, and two bots may share one.
+PALETTE = ((240, 170, 120), (190, 160, 240), (235, 140, 170), (160, 220, 140),
+           (130, 190, 240), (230, 210, 130), (120, 210, 200), (225, 150, 225))
+UNREAD_SLACK = 5    # seconds: the CLI saves a turn just after Grok Bot logs its last activity
 BAR, BAR_TEXT = (240, 130, 175), (30, 18, 26)          # the selection bar and the active tab
 
 
@@ -31,6 +36,45 @@ def title(row):
 def hidden(row, home=None):
     name = title(row)
     return name == Path(home or Path.home()).name or name.startswith("run-")
+
+
+def identity(ident):
+    """A bot's title color: FNV-1a of its id, so it never depends on its name or place in the list."""
+    value = 0xcbf29ce484222325
+    for byte in str(ident).encode():
+        value = ((value ^ byte) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+    return PALETTE[value % len(PALETTE)]
+
+
+def seen_path():
+    return store.directory().parent / "seen.json"
+
+
+def seen():
+    """When each bot was last opened from the picker, in seconds."""
+    try:
+        import json
+        data = json.loads(seen_path().read_text())
+        return {key: float(value) for key, value in data.items()} if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def mark_seen(ident, now=None):
+    marks = seen()
+    marks[ident] = time.time() if now is None else now
+    try:
+        store.write_json(seen_path(), marks)
+    except OSError:
+        pass
+
+
+def unread(row, remote, marks):
+    """Grok Bot did something after the CLI last showed this bot, it was last
+    opened here, or it was last viewed in the app."""
+    activity = (remote.get("lastActivityAt") or 0) / 1000
+    looked = max(row.get("updated") or 0, marks.get(row["id"], 0), (remote.get("lastViewedAt") or 0) / 1000)
+    return activity > looked + UNREAD_SLACK
 
 
 def last_task(row):
@@ -112,6 +156,7 @@ class Live:
 
     def __init__(self, gateway, rows, start=True):
         self.roster, self.done, self.failed = {}, not start, False
+        self.marks = seen() if start else {}
         if start:
             threading.Thread(target=self.load, args=(gateway, rows), daemon=True).start()
 
@@ -132,11 +177,13 @@ class Live:
             self.done = True
 
     def state(self, row):
-        """working (running now), ready (a reply you have not opened), pending
+        """working (running now), ready (something you have not seen yet), pending
         (a saved task whose state is unknown yet), or idle."""
         remote = self.roster.get(row["id"])
         if remote and (remote.get("isRunningTurn") or remote.get("isRunning") or remote.get("isComposingMessage")):
             return "working"
+        if remote and unread(row, remote, self.marks):
+            return "ready"
         if row.get("pending"):
             return "ready" if remote is not None else "pending"
         return "idle"
@@ -211,12 +258,14 @@ class View:
         return out
 
 
-DOTS = {"working": ("● ", GREEN, GREEN), "ready": ("● ", BLUE, INK), "pending": ("◌ ", DIM, ROSE), "idle": ("○ ", DIM, ROSE)}
+# The dot is the state; the title color is only the bot's identity.
+DOTS = {"working": ("● ", GREEN), "ready": ("● ", BLUE), "pending": ("◌ ", GREY), "idle": ("○ ", GREY)}
 
 
 def item_line(row, selected, grouped, width, now, color=True, live=OFFLINE):
     """One bot: a status dot, what it is about, and on the right its age (and folder when ungrouped)."""
-    dot, dot_color, ink = DOTS[live.state(row)]
+    dot, dot_color = DOTS[live.state(row)]
+    ink = identity(row["id"])
     age = ago(now - row.get("updated", now))
     right = (age if grouped else (Path(row["cwd"]).name or row["cwd"]) + " · " + age) + " "
     lead = "› " if selected else "  "
@@ -231,7 +280,7 @@ def item_line(row, selected, grouped, width, now, color=True, live=OFFLINE):
             + paint(text, ink, color=color) + gap + paint(right, DIM, color=color))
 
 
-STATES = {"working": "working now", "ready": "reply ready to open", "pending": "unopened task, checking…"}
+STATES = {"working": "working now", "ready": "new since you last opened it", "pending": "unopened task, checking…"}
 
 
 def details(row, now, width, color=True, live=OFFLINE):
@@ -355,6 +404,7 @@ def pick(query="", rows=None, out=None, gateway=None):
                 key = terminal.read_key()
                 if key in ("\r", "\n"):
                     if items:
+                        mark_seen(items[view.index]["id"])
                         return items[view.index]
                 elif key in ("up", "\x10") or (key == "k" and not view.searching):
                     view.index = max(0, view.index - 1)

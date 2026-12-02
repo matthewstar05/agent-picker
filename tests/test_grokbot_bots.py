@@ -153,6 +153,34 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(bots.subject(rows[1], live), "Resume test fixes")
         self.assertEqual(bots.subject(rows[0], live), "Deploy the landing page")
 
+    def test_titles_keep_an_identity_color_from_their_id(self):
+        self.assertEqual(bots.identity(IDS[0]), bots.identity(IDS[0]))
+        self.assertTrue(all(bots.identity(ident) in bots.PALETTE for ident in IDS))
+        self.assertGreater(len({bots.identity(str(n)) for n in range(50)}), 4)
+        row = bots.browsable(home=self.home)[0]
+        line = bots.item_line(row, False, False, 80, 2000)
+        self.assertIn("38;2;" + ";".join(map(str, bots.identity(row["id"]))) + "m" + "Deploy", line)
+        renamed = dict(row, reuse_name="Other name", cwd=str(self.home))
+        self.assertIn(";".join(map(str, bots.identity(row["id"]))), bots.item_line(renamed, False, False, 80, 2000))
+
+    def test_activity_after_you_last_looked_is_unread_until_opened(self):
+        rows = bots.browsable(home=self.home)          # site updated at 1004, JOB at 1003
+        live = self.live([{"id": IDS[1], "lastActivityAt": 1100_000, "lastViewedAt": 0},
+                          {"id": IDS[0], "lastActivityAt": 1003_000, "lastViewedAt": 0}], rows)
+        self.assertEqual([live.state(row) for row in rows], ["ready", "idle"])
+        line = bots.item_line(rows[0], False, False, 80, 2000, live=live)
+        self.assertIn("38;2;59;130;246m● ", line)
+        self.assertIn("○ ", bots.item_line(rows[1], False, False, 80, 2000, live=live))
+        # Viewing it in the app counts as seeing it.
+        self.assertEqual(self.live([{"id": IDS[1], "lastActivityAt": 1100_000, "lastViewedAt": 1100_000}],
+                                   rows).state(rows[0]), "idle")
+        # Opening it from the picker marks it seen.
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["\r"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
+        self.assertIn(IDS[1], bots.seen())
+        live.marks = bots.seen()
+        self.assertEqual(live.state(rows[0]), "idle")
+
     def test_without_grok_bot_a_pending_task_is_never_called_working(self):
         rows = [dict(row, pending={"text": "x"}) for row in bots.browsable(home=self.home)]
         self.assertEqual({bots.OFFLINE.state(row) for row in rows}, {"pending"})
