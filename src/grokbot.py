@@ -19,6 +19,7 @@ import unicodedata
 
 from grokbot_gateway import TRANSCRIPT_TAIL, Gateway, GrokError, entry_text, request_id
 from grokbot_goal import Goal
+import grokbot_bots as bots
 import grokbot_sections as sections
 import grokbot_where as where
 import grokbot_sessions as store
@@ -31,6 +32,7 @@ COMMANDS = [("help", "", "show commands"), ("usage", "", "Cursor models, externa
             ("clear", "", "start a separate conversation (same as /new)"), ("model", "", "show the model"),
             ("goal", "<objective>", "keep working until it is done; /goal resume, /goal clear"),
             ("resume", "[id]", "resume a saved conversation"), ("sessions", "", "list saved conversations"),
+            ("bots", "[search]", "browse saved bots in every folder (not star or run-*) and continue one"),
             ("where", "[local|auto|cloud]", "show or change where Grok Bot works"),
             ("stop", "", "interrupt the current bot"), ("quit", "", "exit"), ("exit", "", "exit")]
 CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))|[\x00-\x08\x0b-\x1f\x7f]")
@@ -852,6 +854,21 @@ def usage():
     return windows
 
 
+def recap(session, exchanges=2, lines=12):
+    """The end of a saved conversation, so a picked bot opens with its context on screen."""
+    from grokbot_ui import fg
+    color = sys.stdout.isatty()
+    for message in (session.get("messages") or [])[-exchanges:]:
+        print(fg("goal", "› ", color) + fg("text", clean(message.get("user", "")).strip(), color))
+        answer = clean(message.get("assistant", "")).strip().splitlines()
+        if answer:
+            shown = answer[:lines] + (["…"] if len(answer) > lines else [])
+            print(fg("note", "\n".join("  " + line for line in shown), color))
+        print()
+    if (session.get("pending") or {}).get("text"):
+        print(fg("note", "Still working on: " + clean(session["pending"]["text"]).strip(), color) + "\n")
+
+
 def list_sessions(cwd):
     rows = store.sessions(str(cwd))
     for row in rows:
@@ -1057,7 +1074,7 @@ def parser():
 
 def main(argv=None):
     args_in = list(sys.argv[1:] if argv is None else argv)
-    command = args_in.pop(0) if args_in and args_in[0] in ("status", "whoami", "machines", "usage", "ls", "resume", "agent", "sections") else None
+    command = args_in.pop(0) if args_in and args_in[0] in ("status", "whoami", "machines", "usage", "ls", "resume", "agent", "sections", "bots") else None
     args = parser().parse_args(args_in)
     cwd = args.workspace.expanduser().resolve()
     if not cwd.is_dir():
@@ -1070,6 +1087,8 @@ def main(argv=None):
         parser().error("--cloud and --where " + args.where + " cannot be combined")
     if args.where == where.CLOUD and args.machine:
         parser().error("--where cloud and --machine cannot be combined")
+    if command == "bots" and args.printing:
+        parser().error("bots is interactive; continue a bot non-interactively with -C <folder> --resume <id> --print")
     if args.output_format != "text" and not args.printing:
         parser().error("--output-format requires --print")
     if args.reuse and (not args.printing or args.resume or args.continuing or command):
@@ -1108,7 +1127,16 @@ def main(argv=None):
                   + "\nLocal execution policy: " + machine.get("localToolPermission", "ask"))
             return 0
         session = None
-        if args.resume or args.continuing or command == "resume":
+        if command == "bots":
+            rows, search = bots.browsable(), " ".join(args.prompt).strip()
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                print("\n".join(bots.listing(bots.matches(rows, search))))
+                return 0
+            session = bots.pick(search, rows)
+            if session is None:
+                return 0
+            args.prompt, cwd = [], Path(session["cwd"])
+        elif args.resume or args.continuing or command == "resume":
             ident = args.resume if args.resume not in (None, "latest") else None
             if command == "resume" and args.prompt:
                 ident = args.prompt.pop(0)
@@ -1148,6 +1176,8 @@ def main(argv=None):
             rex_title = True
             show_pane_title(saved_task(session))
         banner(cwd, session, mode)
+        if command == "bots":
+            recap(session)
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
         runner, draft = Working(editor), ""
@@ -1255,14 +1285,27 @@ def main(argv=None):
                     show_pane_title()
                     banner(cwd, None, conversation.where)   # a fresh screen, like Claude Code's /clear
                     print("New conversation. Your next task creates a separate bot.")
-                elif verb == "resume":
-                    resumed = store.load(rest.strip() or None, str(cwd))
+                elif verb in ("resume", "bots"):
+                    if verb == "bots":
+                        resumed = bots.pick(rest.strip())
+                        if resumed is None:
+                            print("No conversation chosen.")
+                            prompt = ""
+                            continue
+                        # Continue the bot in its own folder, the way Claude Code's /resume switches projects.
+                        cwd = Path(resumed["cwd"])
+                        conversation.cwd = str(cwd)
+                    else:
+                        resumed = store.load(rest.strip() or None, str(cwd))
                     mode = resumed.get("where") or (where.LOCAL if resumed.get("machine") else where.CLOUD)
                     machine = None if mode == where.CLOUD else machine_for(gateway, resumed["machine"], mode, resumed, output)
                     conversation.session, conversation.machine = resumed, machine
                     conversation.where = mode
                     goal = Goal(resumed.get("goal"))
                     show_pane_title(saved_task(resumed))
+                    if verb == "bots":
+                        banner(cwd, resumed, mode)
+                        recap(resumed)
                     if conversation.session.get("pending"):
                         resume_working()
                     print("Resumed " + conversation.session["id"])
