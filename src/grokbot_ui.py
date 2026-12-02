@@ -226,9 +226,9 @@ class CursorInput(Editor):
                 elif key == "esc" or (key == "ctrl-c" and not self.text):
                     key = ("wake", "interrupt")
             elif key == "left" and not self.text:
-                # As in Codex, ← in an empty box opens the conversation picker.
-                self.text, self.pos, self.sel = "/bots", 5, 0
-                key = "enter"
+                # As in Codex, ← in an empty box opens the conversation picker. It
+                # ends the read as a wake, so nothing is echoed or kept in history.
+                key = ("wake", "bots")
             yield key
 
     def paint(self, row, piece):

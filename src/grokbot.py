@@ -1176,6 +1176,7 @@ def main(argv=None):
         if not sys.stdin.isatty():
             raise GrokError("Use --print for non-interactive tasks.")
         from grokbot_ui import CursorInput, Working, chip as ui_chip, fg as ui_fg, goal_line
+        from star_input import Wake
         if os.environ.get("REX_SESSION") and sys.stdout.isatty():
             rex_title = True
             show_pane_title(saved_task(session))
@@ -1270,6 +1271,11 @@ def main(argv=None):
                     prompt, draft = editor.read(cwd=str(cwd), initial=draft, hint=hint), ""
                 except EOFError:
                     break
+                except Wake as woke:
+                    if woke.payload != "bots":
+                        raise
+                    # ← in an empty box: open the picker without leaving /bots in the transcript or history.
+                    prompt = "/bots"
                 if prompt is None:
                     break
             prompt = prompt.strip()
@@ -1293,8 +1299,7 @@ def main(argv=None):
                     if verb == "bots":
                         resumed = bots.pick(rest.strip(), gateway=gateway)
                         if resumed is None:
-                            print("No conversation chosen.")
-                            prompt = ""
+                            prompt = ""     # back to the CLI, as it was
                             continue
                         if resumed == bots.NEW:
                             prompt = "/new"

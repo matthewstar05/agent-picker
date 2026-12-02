@@ -55,6 +55,11 @@ def ago(seconds):
     return "now"
 
 
+def when(seconds):
+    age = ago(seconds)
+    return "just now" if age == "now" else age + " ago"
+
+
 def shorten(path):
     user = str(Path.home())
     path = str(path)
@@ -215,7 +220,7 @@ STATES = {"working": "working now", "ready": "reply ready to open", "pending": "
 def details(row, now, width, color=True, live=OFFLINE):
     """The selected bot's folder, age, place and last task, under the list."""
     turns = len(row.get("messages") or [])
-    facts = [shorten(row["cwd"]), ago(now - row.get("updated", now)) + " ago", where_label(row),
+    facts = [shorten(row["cwd"]), when(now - row.get("updated", now)), where_label(row),
              f"{turns} turn{'s' if turns != 1 else ''}"]
     state = live.state(row)
     if state in STATES:
@@ -227,17 +232,21 @@ def details(row, now, width, color=True, live=OFFLINE):
 
 
 def tabs(rows, view, width, color=True):
+    """The tab row, wrapped onto more lines when the pane is too narrow for all of them."""
     matched = matches(rows, view.query)
-    line, used = "", 0
+    lines, line, used = [], "", 0
     for number, (name, keep) in enumerate(FILTERS):
         count = "…" if name in ("Working", "Ready") and not view.live.done else \
             sum(1 for row in matched if keep(row, view.live.state(row)))
-        label = f" {name} {count} "
-        if used + cells(label) + 2 > width:
-            break
-        line += (paint(label, BAR_TEXT, True, BAR, color) if number == view.tab else paint(label, DIM, color=color)) + "  "
-        used += cells(label) + 2
-    return line
+        label = fit(f" {name} {count} ", width)
+        if used and used + cells(label) > width:
+            lines.append(line)
+            line, used = "", 0
+        line += (paint(label, BAR_TEXT, True, BAR, color) if number == view.tab else paint(label, DIM, color=color))
+        used += cells(label)
+        if used + 2 <= width:
+            line, used = line + "  ", used + 2
+    return lines + [line]
 
 
 def keys_line(view, width, color=True):
@@ -265,7 +274,7 @@ def render(rows, view, width, height, now=None, color=True):
     head = [paint(fit(head_title, width), INK, True, color=color)
             + paint(fit(group, width - cells(head_title)), DIM, color=color)
             + paint(fit("  g", width - cells(head_title + group)), DIM, color=color),
-            tabs(rows, view, width, color), paint("─" * width, RULE, color=color)]
+            *tabs(rows, view, width, color), paint("─" * width, RULE, color=color)]
     if view.searching or view.query:
         head.append(paint("/ ", PINK, True, color=color) + paint(fit(view.query, width - 3), INK, color=color)
                     + (paint("▏", PINK, color=color) if view.searching else ""))
@@ -374,5 +383,5 @@ def listing(rows, now=None):
     now = time.time() if now is None else now
     if not rows:
         return ["No saved bots outside star and run-* yet."]
-    return [f"{row['id']}  {title(row)}  {shorten(row['cwd'])}  {ago(now - row.get('updated', now))} ago  "
+    return [f"{row['id']}  {title(row)}  {shorten(row['cwd'])}  {when(now - row.get('updated', now))}  "
             f"{fit(last_task(row), 60)}" for row in rows]

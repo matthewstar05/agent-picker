@@ -79,6 +79,14 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertIn("Grok Bot command center", lines[0])
         self.assertIn("All 40", lines[1])
 
+    def test_a_narrow_pane_wraps_the_tabs_instead_of_dropping_them(self):
+        rows = bots.browsable(home=self.home)
+        lines = bots.render(rows, bots.View(), 44, 20, now=2000, color=False)
+        self.assertTrue(all(visible_width(line) <= 44 for line in lines))
+        tabs = " ".join(lines[1:3])
+        for name in ("All 2", "Working 0", "Ready 0", "Local 2", "Cloud 0"):
+            self.assertIn(name, tabs)
+
     def test_bots_are_grouped_by_folder_newest_first_and_g_lists_them_flat(self):
         rows = bots.browsable(home=self.home)
         view = bots.View()
@@ -161,9 +169,9 @@ class GrokBotBotsTests(unittest.TestCase):
         editor = CursorInput(cli.COMMANDS)
         editor.text, editor.pos, editor.cwd = "", 0, str(self.root)
         with patch("star_input.Editor.keys", return_value=iter(["left"])):
-            self.assertEqual(list(editor.keys(0, None)), ["enter"])
-        self.assertEqual(editor.text, "/bots")
-        self.assertEqual(editor.menu_items()[0][0], "/bots")
+            self.assertEqual(list(editor.keys(0, None)), [("wake", "bots")])
+        self.assertEqual(editor.text, "")
+        self.assertEqual(editor.history, [])
         editor.text, editor.pos = "hello", 5
         with patch("star_input.Editor.keys", return_value=iter(["left"])):
             self.assertEqual(list(editor.keys(0, None)), ["left"])
