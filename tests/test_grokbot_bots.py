@@ -87,9 +87,30 @@ class GrokBotBotsTests(unittest.TestCase):
         for name in ("All 2", "Working 0", "Ready 0", "Local 2", "Cloud 0"):
             self.assertIn(name, tabs)
 
-    def test_bots_are_grouped_by_folder_newest_first_and_g_lists_them_flat(self):
+    def test_one_newest_first_list_by_default_and_f_filters_by_folder(self):
+        rows = bots.browsable(home=self.home)
+        older = dict(rows[0], id="66666666-6666-4666-8666-666666666666", updated=500)
+        rows = [rows[0], rows[1], older]          # site, JOB, then an older site bot
+        view = bots.View()
+        self.assertEqual([row["id"] for row in view.shown(rows)], [IDS[1], IDS[0], older["id"]])
+        flat = bots.render(rows, view, 80, 24, now=2000, color=False)
+        self.assertIn("Folder: All folders", flat[0])
+        self.assertNotIn(str(self.root / "site") + "  2", flat)
+        view.cycle_folder(rows, 1)
+        self.assertEqual([row["id"] for row in view.shown(rows)], [IDS[1], older["id"]])
+        self.assertIn("Folder: site", bots.render(rows, view, 80, 24, now=2000, color=False)[0])
+        self.assertIn("All 2", bots.render(rows, view, 80, 24, now=2000, color=False)[1])
+        view.cycle_folder(rows, 1)
+        self.assertEqual([row["id"] for row in view.shown(rows)], [IDS[0]])
+        view.cycle_folder(rows, 1)
+        self.assertIsNone(view.folder)
+        view.cycle_folder(rows, -1)
+        self.assertEqual(view.folder, str(self.root / "JOB"))
+
+    def test_g_groups_bots_by_folder_newest_first(self):
         rows = bots.browsable(home=self.home)
         view = bots.View()
+        view.grouped = True
         grouped = bots.render(rows, view, 80, 24, now=2000, color=False)
         self.assertIn(str(self.root / "site") + "  1", grouped)
         text = "\n".join(grouped)
@@ -99,6 +120,10 @@ class GrokBotBotsTests(unittest.TestCase):
         flat = bots.render(rows, view, 80, 24, now=2000, color=False)
         self.assertNotIn(str(self.root / "site") + "  1", flat)
         self.assertTrue(any("site · " in line for line in flat))
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["f", "f", "\r"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["F", "\r"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
 
     def live(self, roster, rows):
         class Gateway:

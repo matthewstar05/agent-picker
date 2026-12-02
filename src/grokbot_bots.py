@@ -169,15 +169,32 @@ FILTERS = (("All", lambda row, state: True), ("Working", lambda row, state: stat
            ("Local", lambda row, state: bool(row.get("machine"))), ("Cloud", lambda row, state: not row.get("machine")))
 
 
+def folders(rows):
+    """Every folder with a saved bot, the one used most recently first."""
+    return list(dict.fromkeys(row["cwd"] for row in rows))
+
+
 class View:
-    """What the picker shows: the search, the tab, grouping, and the selection."""
+    """What the picker shows: the search, the tab, the folder, grouping, and the selection.
+    By default every folder's bots are in one list, newest first."""
 
     def __init__(self, query="", live=OFFLINE):
-        self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, True, live
+        self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, False, live
+        self.folder = None      # None: all folders
         self.index = self.top = 0
 
+    def in_folder(self, row):
+        return self.folder is None or row["cwd"] == self.folder
+
+    def cycle_folder(self, rows, step):
+        """f and F: step through all folders, then each folder, newest first."""
+        choices = [None] + folders(rows)
+        at = choices.index(self.folder) if self.folder in choices else 0
+        self.folder, self.index, self.top = choices[(at + step) % len(choices)], 0, 0
+
     def shown(self, rows):
-        return [row for row in matches(rows, self.query) if FILTERS[self.tab][1](row, self.live.state(row))]
+        return [row for row in matches(rows, self.query)
+                if self.in_folder(row) and FILTERS[self.tab][1](row, self.live.state(row))]
 
     def entries(self, rows):
         """Display order: ("group", folder, count) headings and ("item", row) lines.
@@ -201,7 +218,7 @@ def item_line(row, selected, grouped, width, now, color=True, live=OFFLINE):
     """One bot: a status dot, what it is about, and on the right its age (and folder when ungrouped)."""
     dot, dot_color, ink = DOTS[live.state(row)]
     age = ago(now - row.get("updated", now))
-    right = (age if grouped else title(row) + " · " + age) + " "
+    right = (age if grouped else (Path(row["cwd"]).name or row["cwd"]) + " · " + age) + " "
     lead = "› " if selected else "  "
     if selected:
         dot = "● " if dot == "○ " else dot
@@ -233,7 +250,7 @@ def details(row, now, width, color=True, live=OFFLINE):
 
 def tabs(rows, view, width, color=True):
     """The tab row, wrapped onto more lines when the pane is too narrow for all of them."""
-    matched = matches(rows, view.query)
+    matched = [row for row in matches(rows, view.query) if view.in_folder(row)]
     lines, line, used = [], "", 0
     for number, (name, keep) in enumerate(FILTERS):
         count = "…" if name in ("Working", "Ready") and not view.live.done else \
@@ -249,18 +266,21 @@ def tabs(rows, view, width, color=True):
     return lines + [line]
 
 
-def keys_line(view, width, color=True):
+def keys_lines(view, width, color=True):
+    """The key hints, wrapped onto a second line in a narrow pane rather than cut."""
     pairs = ([("esc", "done"), ("↑/↓", "move"), ("enter", "open")] if view.searching else
              [("→", "back to CLI"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"), ("/", "search"),
-              ("g", "group"), ("n", "new")])
-    line, used = "", 0
+              ("f", "folder"), ("g", "group"), ("n", "new")])
+    lines, line, used = [], "", 0
     for key, label in pairs:
-        piece = key + " " + label + "   "
-        if used + cells(piece) > width:
-            break
-        line += paint(key, INK, True, color=color) + paint(" " + label + "   ", DIM, color=color)
-        used += cells(piece)
-    return line
+        piece = key + " " + label
+        if used and used + 3 + cells(piece) > width:
+            lines.append(line)
+            line, used = "", 0
+        gap = "   " if used else ""
+        line += paint(gap, DIM, color=color) + paint(key, INK, True, color=color) + paint(" " + label, DIM, color=color)
+        used += cells(gap + piece)
+    return lines + [line]
 
 
 def render(rows, view, width, height, now=None, color=True):
@@ -270,17 +290,18 @@ def render(rows, view, width, height, now=None, color=True):
     items = [number for number, entry in enumerate(entries) if entry[0] == "item"]
     view.index = min(view.index, max(0, len(items) - 1))
     head_title = "Grok Bot command center"
-    group = "   Group: " + ("Folder" if view.grouped else "None")
+    place = "All folders" if view.folder is None else (Path(view.folder).name or view.folder)
+    folder = "   Folder: " + place + ("  · grouped" if view.grouped else "")
     head = [paint(fit(head_title, width), INK, True, color=color)
-            + paint(fit(group, width - cells(head_title)), DIM, color=color)
-            + paint(fit("  g", width - cells(head_title + group)), DIM, color=color),
+            + paint(fit(folder, width - cells(head_title)), PINK if view.folder else DIM, color=color)
+            + paint(fit("  f", width - cells(head_title + folder)), DIM, color=color),
             *tabs(rows, view, width, color), paint("─" * width, RULE, color=color)]
     if view.searching or view.query:
         head.append(paint("/ ", PINK, True, color=color) + paint(fit(view.query, width - 3), INK, color=color)
                     + (paint("▏", PINK, color=color) if view.searching else ""))
     head.append("")
     selected = entries[items[view.index]][1] if items else None
-    foot = (details(selected, now, width, color, view.live) if selected else ["", ""]) + ["", keys_line(view, width, color)]
+    foot = (details(selected, now, width, color, view.live) if selected else ["", ""]) + [""] + keys_lines(view, width, color)
     room = max(1, height - len(head) - len(foot) - 1)
     body = []
     for number, entry in enumerate(entries):
@@ -360,6 +381,8 @@ def pick(query="", rows=None, out=None, gateway=None):
                         return None
                 elif key == "\t":
                     view.tab, view.index, view.top = (view.tab + 1) % len(FILTERS), 0, 0
+                elif key in ("f", "F"):
+                    view.cycle_folder(rows, 1 if key == "f" else -1)
                 elif key == "g":
                     view.grouped, view.top = not view.grouped, 0
                 elif key == "n":
