@@ -69,12 +69,35 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(bots.matches(rows, "zzzz"), [])
 
     def test_render_fits_the_width_and_keeps_the_selection_on_screen(self):
-        rows = bots.browsable(home=self.home) * 20
-        lines, top = bots.render(rows, "", 30, 0, 40, 12, now=2000)
-        self.assertEqual(len(lines), 12)
+        rows = [dict(row, id=str(n)) for n in range(20) for row in bots.browsable(home=self.home)]
+        view = bots.View()
+        view.index = 30
+        lines = bots.render(rows, view, 40, 16, now=2000)
+        self.assertEqual(len(lines), 16)
         self.assertTrue(all(visible_width(line) <= 40 for line in lines))
-        self.assertTrue(top <= 30 < top + 4)
-        self.assertTrue(any("❯" in line for line in lines))
+        self.assertEqual(sum("› ●" in line for line in lines), 1)
+        self.assertIn("Grok Bot command center", lines[0])
+        self.assertIn("All 40", lines[1])
+
+    def test_bots_are_grouped_by_folder_newest_first_and_g_lists_them_flat(self):
+        rows = bots.browsable(home=self.home)
+        view = bots.View()
+        grouped = bots.render(rows, view, 80, 24, now=2000, color=False)
+        self.assertIn(str(self.root / "site") + "  1", grouped)
+        text = "\n".join(grouped)
+        self.assertLess(text.index(str(self.root / "site")), text.index(str(self.root / "JOB")))
+        self.assertIn("Deploy the landing page", text)
+        view.grouped = False
+        flat = bots.render(rows, view, 80, 24, now=2000, color=False)
+        self.assertNotIn(str(self.root / "site") + "  1", flat)
+        self.assertTrue(any("site · " in line for line in flat))
+
+    def test_working_tab_shows_only_pending_bots(self):
+        rows = bots.browsable(home=self.home)
+        rows[1] = dict(rows[1], pending={"text": "Fix the resume tests"})
+        view = bots.View()
+        view.tab = 1
+        self.assertEqual([bots.title(row) for row in view.shown(rows)], ["JOB"])
 
     def test_pick_searches_moves_and_continues(self):
         rows = bots.browsable(home=self.home)
@@ -86,6 +109,16 @@ class GrokBotBotsTests(unittest.TestCase):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["left"])):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["n"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO()), bots.NEW)
+        # "/" searches, so j and n are typed rather than moving or starting a new bot.
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["/", "j", "esc", "\r"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
+        # The first Esc clears a search, the second goes back.
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["x", "esc", "esc", "esc"])):
+            self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["\t", "\t", "\r"])):
+            self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
 
     def test_search_keeps_recency_order(self):
         rows = bots.browsable(home=self.home)

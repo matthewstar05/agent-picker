@@ -1135,7 +1135,11 @@ def main(argv=None):
             session = bots.pick(search, rows)
             if session is None:
                 return 0
-            args.prompt, cwd = [], Path(session["cwd"])
+            args.prompt = []
+            if session == bots.NEW:
+                session = None      # n: a new conversation in this folder
+            else:
+                cwd = Path(session["cwd"])
         elif args.resume or args.continuing or command == "resume":
             ident = args.resume if args.resume not in (None, "latest") else None
             if command == "resume" and args.prompt:
@@ -1176,7 +1180,7 @@ def main(argv=None):
             rex_title = True
             show_pane_title(saved_task(session))
         banner(cwd, session, mode)
-        if command == "bots":
+        if command == "bots" and session:
             recap(session)
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
@@ -1291,6 +1295,9 @@ def main(argv=None):
                         if resumed is None:
                             print("No conversation chosen.")
                             prompt = ""
+                            continue
+                        if resumed == bots.NEW:
+                            prompt = "/new"
                             continue
                         # Continue the bot in its own folder, the way Claude Code's /resume switches projects.
                         cwd = Path(resumed["cwd"])
