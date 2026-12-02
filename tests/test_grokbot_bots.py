@@ -95,7 +95,7 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in view.shown(rows)], [IDS[1], IDS[0], older["id"]])
         flat = bots.render(rows, view, 80, 24, now=2000, color=False)
         self.assertIn("Folder: All folders", flat[0])
-        self.assertNotIn(str(self.root / "site") + "  2", flat)
+        self.assertNotIn(bots.shorten(self.root / "site") + "  2", flat)
         view.cycle_folder(rows, 1)
         self.assertEqual([row["id"] for row in view.shown(rows)], [IDS[1], older["id"]])
         self.assertIn("Folder: site", bots.render(rows, view, 80, 24, now=2000, color=False)[0])
@@ -112,13 +112,14 @@ class GrokBotBotsTests(unittest.TestCase):
         view = bots.View()
         view.grouped = True
         grouped = bots.render(rows, view, 80, 24, now=2000, color=False)
-        self.assertIn(str(self.root / "site") + "  1", grouped)
+        # Headings shorten the home folder to ~, which on Windows covers the temp folder.
+        self.assertIn(bots.shorten(self.root / "site") + "  1", grouped)
         text = "\n".join(grouped)
-        self.assertLess(text.index(str(self.root / "site")), text.index(str(self.root / "JOB")))
+        self.assertLess(text.index(bots.shorten(self.root / "site")), text.index(bots.shorten(self.root / "JOB")))
         self.assertIn("Deploy the landing page", text)
         view.grouped = False
         flat = bots.render(rows, view, 80, 24, now=2000, color=False)
-        self.assertNotIn(str(self.root / "site") + "  1", flat)
+        self.assertNotIn(bots.shorten(self.root / "site") + "  1", flat)
         self.assertTrue(any("site · " in line for line in flat))
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["f", "f", "\r"])):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
