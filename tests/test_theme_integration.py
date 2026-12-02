@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import agent_picker as picker
@@ -28,8 +28,11 @@ class ThemeIntegrationTests(unittest.TestCase):
         for color in ((255, 255, 255), (200, 220, 240), (232, 191, 104)):
             self.assertEqual(themes.label_color(color), color)
 
-    def test_theme_selector_owns_keys_before_global_screen_shortcuts(self):
-        keys = iter(('t', 'c', '\\', 'right', '\r', 'q'))
+    def test_picker_wakes_rex_after_each_saved_theme_change(self):
+        keys = iter(('t', 'c', '\\', 'right', '\r', 'right', 's', 'right', 'esc', '\\', 'T', 'q'))
+        wake = Mock()
+        applied = []
+        wake.set.side_effect = lambda: applied.append(preferences.get(panel.THEME.key))
 
         class Terminal:
             def __enter__(self):
@@ -49,17 +52,21 @@ class ThemeIntegrationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
+            settings_menu = preferences.Menu([panel.THEME])
             with patch.object(picker, 'Terminal', Terminal), \
                     patch.object(picker, 'STATE', root / 'state'), \
                     patch.object(picker, 'installed', side_effect=lambda a: a['name'] == 'Claude'), \
                     patch.object(picker, 'load_usage'), \
                     patch.object(picker.model_catalog, 'request_all'), \
                     patch.object(panel, 'start'), \
+                    patch.object(panel, 'start_rex_theme', return_value=wake), \
+                    patch.object(preferences, 'Menu', return_value=settings_menu), \
                     patch.object(preferences, 'PATH', root / 'preferences.json'), \
                     patch.object(preferences, '_values', {}), \
                     patch('sys.stdout', io.StringIO()):
+                preferences.put(panel.THEME.key, 'brand')
                 self.assertIsNone(picker.choose(screen='usage', only=['Claude']))
-                self.assertEqual(preferences.get(panel.THEME.key), 'rainbow')
+                self.assertEqual(applied, ['rainbow', 'christmas', 'ember', 'christmas'])
 
     def test_interrupt_still_quits_from_theme_selector(self):
         view = panel.View([], pinned=True)

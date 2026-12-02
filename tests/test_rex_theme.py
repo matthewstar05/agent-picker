@@ -1,5 +1,4 @@
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -56,28 +55,19 @@ class RexThemeTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertFalse(rex_theme.folder().exists())
 
-    def test_usage_panel_never_loads_it_outside_rex(self):
-        code = """
-import sys
-sys.path.insert(0, sys.argv[1])
-import usage_panel
-class Once:
-    done = False
-    def is_set(self): return self.done
-    def wait(self, seconds): self.done = True
-usage_panel.local_sessions = lambda: {}
-usage_panel.keep_awake.tick = lambda: None
-usage_panel.watch_sessions(Once())
-print("rex_theme" in sys.modules)
-"""
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("REX_", "HERDR_")) and k not in ("TMUX", "TERM_PROGRAM")}
-        env["AGENT_PICKER_STATE_HOME"] = self.tmp.name
-        for rex, loaded in (({}, "False"), ({"REX_BLOCK": "block:me"}, "True")):
-            # No REX_SESSION, and colors off: loading it is all that happens inside Rex.
-            out = subprocess.run([sys.executable, "-c", code, str(Path(rex_theme.__file__).parent)],
-                                 env={**env, **rex}, capture_output=True, text=True, timeout=60)
-            self.assertEqual(out.stdout.strip(), loaded, out.stderr)
+    def test_picker_starts_one_theme_worker_only_in_rex(self):
+        import usage_panel
+        with patch.object(usage_panel, "_rex_theme_changed", None), \
+                patch.object(usage_panel.threading, "Thread") as thread, \
+                patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(usage_panel.start_rex_theme())
+            thread.assert_not_called()
+            os.environ["REX_BLOCK"] = "block:me"
+            wake = usage_panel.start_rex_theme()
+            self.assertIsNotNone(wake)
+            self.assertIs(usage_panel.start_rex_theme(), wake)
+            thread.assert_called_once_with(target=usage_panel.watch_rex_theme, args=(wake,), daemon=True)
+            thread.return_value.start.assert_called_once()
 
     def test_asking_rex_never_starts_it(self):
         with patch.object(rex_theme.subprocess, "run", side_effect=OSError("no rex")) as run:
@@ -169,6 +159,20 @@ print("rex_theme" in sys.modules)
         self.assertTrue(rex_theme.sync())
         self.assertEqual(self.theme, "merino-dark")
         self.assertFalse(rex_theme.sync())
+
+    def test_sync_uses_latest_theme_when_another_screen_has_the_lock(self):
+        preferences.put(bloom.COLORS.key, True)
+        preferences.put("usage.theme", "ember")
+
+        def acquire(*args):
+            # Another process wrote a new preference while this screen waited.
+            path = preferences.PATH
+            path.write_text(path.read_text().replace('"ember"', '"christmas"'), encoding="utf-8")
+
+        with patch.object(rex_theme, "flock", side_effect=acquire):
+            self.assertTrue(rex_theme.sync())
+        self.assertIn("background = #0b1107", self.file())
+        self.assertEqual(len(self.calls), 1)
 
     def test_a_theme_picked_in_rex_stays(self):
         preferences.put(bloom.COLORS.key, True)

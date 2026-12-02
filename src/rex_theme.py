@@ -25,7 +25,7 @@ import time
 import bloom
 import preferences
 import rex_status
-from file_lock import flock, LOCK_EX, LOCK_NB
+from file_lock import flock, LOCK_EX
 
 NAME = "Agent Picker"       # Rex names an imported theme after its file
 RETRY = 30
@@ -206,9 +206,8 @@ def restore():
 
 
 def sync():
-    """Make Rex match the settings; cheap when nothing changed. Screens call it
-    every couple of seconds, so one at a time does the work. Returns True when
-    Rex's theme was changed."""
+    """Make Rex match the settings. Serialize imports from separate screens.
+    Returns True when Rex's theme was changed."""
     global _retry_at
     if not rex_status.inside_rex() or time.monotonic() < _retry_at:
         return False
@@ -217,10 +216,10 @@ def sync():
         return False
     folder().mkdir(parents=True, exist_ok=True)
     with open(folder() / "lock", "a+") as lock:
-        try:
-            flock(lock, LOCK_EX | LOCK_NB)
-        except OSError:
-            return False        # another screen is on it
+        flock(lock, LOCK_EX)
+        # Bypass the short read cache after waiting on another picker process.
+        preferences._load(fresh=True)
+        text = wanted()
         if text == record().get("text"):
             return False
         reason = restore() if text is None else apply(text)

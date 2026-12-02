@@ -1355,6 +1355,7 @@ def choose(screen=None, only=None):
     model_catalog.request_all(found)
     if providers:
         usage_panel.start(providers)   # live readers feed both screens
+    rex_theme_changed = usage_panel.start_rex_theme()
     usage = usage_panel.View(found, pinned=only is not None)
     menu = preferences.Menu()
     screen = screen or preferences.get(START.key)
@@ -1483,6 +1484,7 @@ def choose(screen=None, only=None):
                 if key.startswith("mouse:"):
                     draw()
                     continue
+            previous_theme = preferences.get(usage_panel.THEME.key) if rex_theme_changed else None
             if screen == "connections":
                 action = connection_menu.handle(key)
                 if action == "close":
@@ -1575,6 +1577,8 @@ def choose(screen=None, only=None):
                 return AGENTS.index(listed[selected])
             elif key in ("q", "esc", "\x03", "\x04"):
                 return None
+            if rex_theme_changed and preferences.get(usage_panel.THEME.key) != previous_theme:
+                rex_theme_changed.set()
             draw()
     finally:
         visibility.close()

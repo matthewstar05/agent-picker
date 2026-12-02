@@ -40,6 +40,7 @@ import urllib.error
 import agent_picker as ap
 import cursor_pools
 import preferences
+import rex_status
 import themes
 
 Line, mix, wave, clip, until = ap.Line, ap.mix, ap.wave, ap.clip, ap.until
@@ -625,18 +626,38 @@ def watch_sessions(stop):
             keep_awake.tick()   # looks at the agents itself, at most every few seconds
         except Exception:
             pass
-        if os.environ.get("REX_BLOCK"):
-            try:
-                import rex_theme   # Rex's theme follows Bloom's colors, as Ghostty's does
-                stamp = os.stat(rex_theme.__file__).st_mtime_ns
-                if stamp != getattr(rex_theme, "_loaded", stamp):
-                    import importlib   # an update replaced the file: an open panel takes it up
-                    importlib.reload(rex_theme)
-                rex_theme._loaded = stamp
-                rex_theme.sync()
-            except Exception:
-                pass
         stop.wait(2)
+
+
+_rex_theme_changed = None
+
+
+def start_rex_theme():
+    """Return the event that wakes this picker's Rex theme updater."""
+    global _rex_theme_changed
+    if not rex_status.inside_rex():
+        return None
+    if _rex_theme_changed is None:
+        _rex_theme_changed = threading.Event()
+        threading.Thread(target=watch_rex_theme, args=(_rex_theme_changed,), daemon=True).start()
+    return _rex_theme_changed
+
+
+def watch_rex_theme(changed):
+    """Apply saved theme changes promptly and still watch for edits from other processes."""
+    while True:
+        changed.clear()
+        try:
+            import rex_theme
+            stamp = os.stat(rex_theme.__file__).st_mtime_ns
+            if stamp != getattr(rex_theme, "_loaded", stamp):
+                import importlib   # an update replaced the file: an open panel takes it up
+                importlib.reload(rex_theme)
+            rex_theme._loaded = stamp
+            rex_theme.sync()
+        except Exception:
+            pass
+        changed.wait(2)
 
 
 def rescope():
