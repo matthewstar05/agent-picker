@@ -1132,7 +1132,7 @@ def main(argv=None):
             if not (sys.stdin.isatty() and sys.stdout.isatty()):
                 print("\n".join(bots.listing(bots.matches(rows, search))))
                 return 0
-            session = bots.pick(search, rows)
+            session = bots.pick(search, rows, gateway=gateway)
             if session is None:
                 return 0
             args.prompt = []
@@ -1291,7 +1291,7 @@ def main(argv=None):
                     print("New conversation. Your next task creates a separate bot.")
                 elif verb in ("resume", "bots"):
                     if verb == "bots":
-                        resumed = bots.pick(rest.strip())
+                        resumed = bots.pick(rest.strip(), gateway=gateway)
                         if resumed is None:
                             print("No conversation chosen.")
                             prompt = ""

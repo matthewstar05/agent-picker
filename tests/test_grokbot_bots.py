@@ -92,12 +92,43 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertNotIn(str(self.root / "site") + "  1", flat)
         self.assertTrue(any("site · " in line for line in flat))
 
-    def test_working_tab_shows_only_pending_bots(self):
+    def live(self, roster, rows):
+        class Gateway:
+            temporal_agents = set()
+
+            def agents(self):
+                return roster
+
+            def agent(self, ident):
+                return None
+        live = bots.Live(None, rows, start=False)
+        live.load(Gateway(), rows)
+        return live
+
+    def test_a_stale_pending_task_is_ready_not_working(self):
         rows = bots.browsable(home=self.home)
-        rows[1] = dict(rows[1], pending={"text": "Fix the resume tests"})
-        view = bots.View()
+        rows = [dict(rows[0], pending={"text": "Deploy"}), dict(rows[1], pending={"text": "Fix"})]
+        live = self.live([{"id": IDS[1], "isRunningTurn": False, "name": "CLI · site"},
+                          {"id": IDS[0], "isRunningTurn": True, "name": "Resume test fixes"}], rows)
+        self.assertEqual([live.state(row) for row in rows], ["ready", "working"])
+        view = bots.View(live=live)
         view.tab = 1
         self.assertEqual([bots.title(row) for row in view.shown(rows)], ["JOB"])
+        view.tab = 2
+        self.assertEqual([bots.title(row) for row in view.shown(rows)], ["site"])
+        # A name given in Grok Bot is shown; the default "CLI · folder" one is not.
+        self.assertEqual(bots.subject(rows[1], live), "Resume test fixes")
+        self.assertEqual(bots.subject(rows[0], live), "Deploy the landing page")
+
+    def test_without_grok_bot_a_pending_task_is_never_called_working(self):
+        rows = [dict(row, pending={"text": "x"}) for row in bots.browsable(home=self.home)]
+        self.assertEqual({bots.OFFLINE.state(row) for row in rows}, {"pending"})
+        failed = self.live(None, rows)          # an unreadable roster
+        self.assertTrue(failed.failed and failed.done)
+        self.assertEqual({failed.state(row) for row in rows}, {"pending"})
+        view = bots.View()
+        view.tab = 1
+        self.assertEqual(view.shown(rows), [])
 
     def test_pick_searches_moves_and_continues(self):
         rows = bots.browsable(home=self.home)
@@ -107,17 +138,17 @@ class GrokBotBotsTests(unittest.TestCase):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["esc"])):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
-        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["left"])):
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["right"])):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["n"])):
             self.assertEqual(bots.pick("", rows, out=io.StringIO()), bots.NEW)
         # "/" searches, so j and n are typed rather than moving or starting a new bot.
-        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["/", "j", "esc", "\r"])):
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["/", "j", "o", "b", "f", "esc", "\r"])):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
         # The first Esc clears a search, the second goes back.
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["x", "esc", "esc", "esc"])):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
-        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["\t", "\t", "\r"])):
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["\t", "\t", "\t", "\r"])):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
 
     def test_search_keeps_recency_order(self):

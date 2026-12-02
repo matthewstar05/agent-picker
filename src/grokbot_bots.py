@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import threading
 import time
 
 import grokbot_sessions as store
@@ -18,7 +19,7 @@ from star_input import cell_width, fuzzy
 RESET = "\x1b[0m"
 CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))|[\x00-\x08\x0b-\x1f\x7f]")
 INK, DIM, PINK, RULE = (225, 225, 230), (135, 135, 145), (240, 130, 175), (70, 70, 76)
-ROSE, GREEN = (235, 165, 200), (130, 215, 150)        # idle and working bots, like Codex's task colors
+ROSE, GREEN, BLUE = (235, 165, 200), (130, 215, 150), (110, 165, 245)   # idle, working and ready, as in Codex
 BAR, BAR_TEXT = (240, 130, 175), (30, 18, 26)          # the selection bar and the active tab
 
 
@@ -97,8 +98,57 @@ def paint(text, rgb, bold=False, back=None, color=True):
             + f"\x1b[38;2;{';'.join(map(str, rgb))}m" + text + RESET)
 
 
-def subject(row):
+class Live:
+    """Which bots are really running, read from Grok Bot once, in the background.
+
+    A saved pending task only means a CLI stopped watching a turn. The bot may
+    have finished long ago, so the picker asks Grok Bot instead of trusting it.
+    """
+
+    def __init__(self, gateway, rows, start=True):
+        self.roster, self.done, self.failed = {}, not start, False
+        if start:
+            threading.Thread(target=self.load, args=(gateway, rows), daemon=True).start()
+
+    def load(self, gateway, rows):
+        try:
+            roster = {row["id"]: row for row in gateway.agents()}
+            for row in rows:
+                # Temporal bots answer through their own status call, not the roster.
+                if row.get("harness") == "temporal" and row["id"] not in roster:
+                    gateway.temporal_agents.add(row["id"])
+                    status = gateway.agent(row["id"])
+                    if status:
+                        roster[row["id"]] = status
+            self.roster = roster
+        except Exception:
+            self.failed = True
+        finally:
+            self.done = True
+
+    def state(self, row):
+        """working (running now), ready (a reply you have not opened), pending
+        (a saved task whose state is unknown yet), or idle."""
+        remote = self.roster.get(row["id"])
+        if remote and (remote.get("isRunningTurn") or remote.get("isRunning") or remote.get("isComposingMessage")):
+            return "working"
+        if row.get("pending"):
+            return "ready" if remote is not None else "pending"
+        return "idle"
+
+    def name(self, row):
+        """The bot's name in Grok Bot when someone renamed it there."""
+        name = str((self.roster.get(row["id"]) or {}).get("name") or "")
+        return " ".join(CONTROL.sub(" ", name).split()) if name and not name.startswith("CLI · ") else ""
+
+
+OFFLINE = Live(None, [], start=False)    # no status reads: every saved task stays "pending"
+
+
+def subject(row, live=OFFLINE):
     """What the conversation is about: its name, or the first thing asked in it."""
+    if live.name(row):
+        return live.name(row)
     if row.get("reuse_name"):
         return title(row)
     messages = row.get("messages") or []
@@ -109,19 +159,20 @@ def subject(row):
 
 
 # The tabs under the header, as in Codex's command center. Tab cycles them.
-FILTERS = (("All", lambda row: True), ("Working", lambda row: bool(row.get("pending"))),
-           ("Local", lambda row: bool(row.get("machine"))), ("Cloud", lambda row: not row.get("machine")))
+FILTERS = (("All", lambda row, state: True), ("Working", lambda row, state: state == "working"),
+           ("Ready", lambda row, state: state == "ready"),
+           ("Local", lambda row, state: bool(row.get("machine"))), ("Cloud", lambda row, state: not row.get("machine")))
 
 
 class View:
     """What the picker shows: the search, the tab, grouping, and the selection."""
 
-    def __init__(self, query=""):
-        self.query, self.searching, self.tab, self.grouped = query, False, 0, True
+    def __init__(self, query="", live=OFFLINE):
+        self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, True, live
         self.index = self.top = 0
 
     def shown(self, rows):
-        return [row for row in matches(rows, self.query) if FILTERS[self.tab][1](row)]
+        return [row for row in matches(rows, self.query) if FILTERS[self.tab][1](row, self.live.state(row))]
 
     def entries(self, rows):
         """Display order: ("group", folder, count) headings and ("item", row) lines.
@@ -138,30 +189,40 @@ class View:
         return out
 
 
-def item_line(row, selected, grouped, width, now, color=True):
+DOTS = {"working": ("● ", GREEN, GREEN), "ready": ("● ", BLUE, INK), "pending": ("◌ ", DIM, ROSE), "idle": ("○ ", DIM, ROSE)}
+
+
+def item_line(row, selected, grouped, width, now, color=True, live=OFFLINE):
     """One bot: a status dot, what it is about, and on the right its age (and folder when ungrouped)."""
-    working = bool(row.get("pending"))
+    dot, dot_color, ink = DOTS[live.state(row)]
     age = ago(now - row.get("updated", now))
     right = (age if grouped else title(row) + " · " + age) + " "
     lead = "› " if selected else "  "
-    dot = "● " if working or selected else "○ "
+    if selected:
+        dot = "● " if dot == "○ " else dot
     room = width - cells(lead + dot) - cells(right) - 2
-    text = fit(subject(row), room)
+    text = fit(subject(row, live), room)
     gap = " " * max(1, width - cells(lead + dot + text) - cells(right))
     if selected:
         return paint(lead + dot + text + gap + right, BAR_TEXT, True, BAR, color)
-    return (paint(lead, DIM, color=color) + paint(dot, GREEN if working else DIM, color=color)
-            + paint(text, GREEN if working else ROSE, color=color) + gap + paint(right, DIM, color=color))
+    return (paint(lead, DIM, color=color) + paint(dot, dot_color, color=color)
+            + paint(text, ink, color=color) + gap + paint(right, DIM, color=color))
 
 
-def details(row, now, width, color=True):
+STATES = {"working": "working now", "ready": "reply ready to open", "pending": "unopened task, checking…"}
+
+
+def details(row, now, width, color=True, live=OFFLINE):
     """The selected bot's folder, age, place and last task, under the list."""
     turns = len(row.get("messages") or [])
     facts = [shorten(row["cwd"]), ago(now - row.get("updated", now)) + " ago", where_label(row),
-             f"{turns} turn{'s' if turns != 1 else ''}"] + (["working"] if row.get("pending") else [])
+             f"{turns} turn{'s' if turns != 1 else ''}"]
+    state = live.state(row)
+    if state in STATES:
+        facts.append("unopened task" if state == "pending" and live.done else STATES[state])
     head = paint(fit(" · ".join(facts), width), DIM, color=color)
     last = last_task(row)
-    tail = paint(fit("Last: " + last, width), DIM, color=color) if last and last != subject(row) else ""
+    tail = paint(fit("Last: " + last, width), DIM, color=color) if last and last != subject(row, live) else ""
     return [head, tail]
 
 
@@ -169,7 +230,9 @@ def tabs(rows, view, width, color=True):
     matched = matches(rows, view.query)
     line, used = "", 0
     for number, (name, keep) in enumerate(FILTERS):
-        label = f" {name} {sum(1 for row in matched if keep(row))} "
+        count = "…" if name in ("Working", "Ready") and not view.live.done else \
+            sum(1 for row in matched if keep(row, view.live.state(row)))
+        label = f" {name} {count} "
         if used + cells(label) + 2 > width:
             break
         line += (paint(label, BAR_TEXT, True, BAR, color) if number == view.tab else paint(label, DIM, color=color)) + "  "
@@ -179,7 +242,7 @@ def tabs(rows, view, width, color=True):
 
 def keys_line(view, width, color=True):
     pairs = ([("esc", "done"), ("↑/↓", "move"), ("enter", "open")] if view.searching else
-             [("←", "back"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"), ("/", "search"),
+             [("→", "back to CLI"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"), ("/", "search"),
               ("g", "group"), ("n", "new")])
     line, used = "", 0
     for key, label in pairs:
@@ -208,7 +271,7 @@ def render(rows, view, width, height, now=None, color=True):
                     + (paint("▏", PINK, color=color) if view.searching else ""))
     head.append("")
     selected = entries[items[view.index]][1] if items else None
-    foot = (details(selected, now, width, color) if selected else ["", ""]) + ["", keys_line(view, width, color)]
+    foot = (details(selected, now, width, color, view.live) if selected else ["", ""]) + ["", keys_line(view, width, color)]
     room = max(1, height - len(head) - len(foot) - 1)
     body = []
     for number, entry in enumerate(entries):
@@ -218,7 +281,8 @@ def render(rows, view, width, height, now=None, color=True):
             label = fit(shorten(entry[1]), width - 6)
             body.append(paint(label, DIM, color=color) + paint(f"  {entry[2]}", DIM, color=color))
         else:
-            body.append(item_line(entry[1], items and number == items[view.index], view.grouped, width, now, color))
+            body.append(item_line(entry[1], items and number == items[view.index], view.grouped, width, now, color,
+                                  view.live))
     if not entries:
         body.append(paint("  No saved bots match." if view.query or view.tab else
                           "  No saved bots outside star and run-* yet.", DIM, color=color))
@@ -237,13 +301,14 @@ def render(rows, view, width, height, now=None, color=True):
 NEW = "new"
 
 
-def pick(query="", rows=None, out=None):
+def pick(query="", rows=None, out=None, gateway=None):
     """Let the user choose a saved bot. Returns its session, NEW for a new
-    conversation, or None when the user goes back."""
+    conversation, or None when the user goes back. With a gateway, each bot's
+    real state is read from Grok Bot while the list is already on screen."""
     from platform_runtime import Terminal
     rows = browsable() if rows is None else rows
     out = out or sys.stdout
-    view = View(query)
+    view = View(query, Live(gateway, rows) if gateway else OFFLINE)
     terminal = Terminal()
     out.write("\x1b[?1049h\x1b[?25l")
     try:
@@ -255,6 +320,8 @@ def pick(query="", rows=None, out=None):
                 out.flush()
                 entries = view.entries(rows)
                 items = [entry[1] for entry in entries if entry[0] == "item"]
+                if not view.live.done and not terminal.wait(0.15):
+                    continue          # redraw while Grok Bot's statuses are still arriving
                 key = terminal.read_key()
                 if key in ("\r", "\n"):
                     if items:
@@ -277,7 +344,7 @@ def pick(query="", rows=None, out=None):
                         view.query, view.index = view.query + key, 0
                     elif key in ("\x03", "\x04"):
                         return None
-                elif key in ("esc", "left", "q", "\x03", "\x04"):
+                elif key in ("esc", "right", "q", "\x03", "\x04"):   # ← opened it, → returns to the CLI
                     if view.query and key == "esc":
                         view.query, view.index = "", 0     # the first Esc clears the search
                     else:
