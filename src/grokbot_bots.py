@@ -68,12 +68,8 @@ def haystack(row):
 
 
 def matches(rows, query):
-    if not query:
-        return list(rows)
-    scored = [(score, index, row) for index, row in enumerate(rows)
-              if (score := fuzzy(query, haystack(row))) is not None]
-    # Prefix beats substring beats subsequence; within each, newest first.
-    return [row for _, _, row in sorted(scored, key=lambda item: (-int(item[0]), item[1]))]
+    """The rows that match, still newest first."""
+    return [row for row in rows if not query or fuzzy(query, haystack(row)) is not None]
 
 
 def fit(text, room):
@@ -121,7 +117,7 @@ def render(rows, query, index, top, width, height, now=None, color=True):
     if not rows:
         lines.append(paint("  No saved bots match." if query else "  No saved bots outside star and run-* yet.", DIM, color=color))
     lines += [""] * max(0, height - 1 - len(lines))
-    lines.append(paint(fit("↑↓ move · type to search · enter continue · esc cancel", width), DIM, color=color))
+    lines.append(paint(fit("↑↓ move · type to search · enter continue · ← or esc back", width), DIM, color=color))
     return lines[:height], top
 
 
@@ -146,7 +142,7 @@ def pick(query="", rows=None, out=None):
                 if key in ("\r", "\n"):
                     if shown:
                         return shown[index]
-                elif key in ("esc", "\x03", "\x04"):
+                elif key in ("esc", "left", "\x03", "\x04"):
                     return None
                 elif key in ("up", "\x10") or (key == "k" and not query):
                     index = max(0, index - 1)

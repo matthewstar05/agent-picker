@@ -84,6 +84,28 @@ class GrokBotBotsTests(unittest.TestCase):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["esc"])):
             self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
+        with patch("platform_runtime.Terminal", return_value=FakeTerminal(["left"])):
+            self.assertIsNone(bots.pick("", rows, out=io.StringIO()))
+
+    def test_search_keeps_recency_order(self):
+        rows = bots.browsable(home=self.home)
+        # "e" is a prefix of nothing but appears in both; the newer bot still comes first.
+        self.assertEqual([bots.title(row) for row in bots.matches(rows, "e")], ["site", "JOB"])
+
+    def test_left_arrow_in_an_empty_box_opens_the_picker(self):
+        from grokbot_ui import CursorInput
+        editor = CursorInput(cli.COMMANDS)
+        editor.text, editor.pos, editor.cwd = "", 0, str(self.root)
+        with patch("star_input.Editor.keys", return_value=iter(["left"])):
+            self.assertEqual(list(editor.keys(0, None)), ["enter"])
+        self.assertEqual(editor.text, "/bots")
+        self.assertEqual(editor.menu_items()[0][0], "/bots")
+        editor.text, editor.pos = "hello", 5
+        with patch("star_input.Editor.keys", return_value=iter(["left"])):
+            self.assertEqual(list(editor.keys(0, None)), ["left"])
+        editor.text, editor.working = "", 1.0
+        with patch("star_input.Editor.keys", return_value=iter(["left"])):
+            self.assertEqual(list(editor.keys(0, None)), ["left"])
 
     def test_piped_bots_lists_every_folder(self):
         with patch.object(bots.Path, "home", return_value=self.home), patch.object(cli, "Gateway"), \

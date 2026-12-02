@@ -32,7 +32,7 @@ COMMANDS = [("help", "", "show commands"), ("usage", "", "Cursor models, externa
             ("clear", "", "start a separate conversation (same as /new)"), ("model", "", "show the model"),
             ("goal", "<objective>", "keep working until it is done; /goal resume, /goal clear"),
             ("resume", "[id]", "resume a saved conversation"), ("sessions", "", "list saved conversations"),
-            ("bots", "[search]", "browse saved bots in every folder (not star or run-*) and continue one"),
+            ("bots", "[search]", "browse saved bots in every folder, newest first (← in an empty box)"),
             ("where", "[local|auto|cloud]", "show or change where Grok Bot works"),
             ("stop", "", "interrupt the current bot"), ("quit", "", "exit"), ("exit", "", "exit")]
 CONTROL = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))|[\x00-\x08\x0b-\x1f\x7f]")
