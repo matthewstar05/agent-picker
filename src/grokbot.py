@@ -813,6 +813,29 @@ def machine_for(gateway, requested, mode, session, output):
         return None
 
 
+# The footer's names for where Grok Bot works; Shift+Tab steps through them in this order.
+WHERE_LABELS = {where.LOCAL: "Local", where.CLOUD: "Cloud", where.AUTO: "Any"}
+WHERE_CYCLE = (where.LOCAL, where.CLOUD, where.AUTO)
+
+
+def fixed_machine(conversation, wanted):
+    """A saved conversation keeps its machine: local and auto share one, the cloud is separate."""
+    return bool(conversation.session) and where.CLOUD in (wanted, conversation.where) and wanted != conversation.where
+
+
+def set_where(conversation, wanted, gateway, connect=connect_machine):
+    """Change where Grok Bot works for this conversation and its next turns."""
+    machine = conversation.machine
+    if wanted != where.CLOUD and machine is None:
+        machine = connect(gateway)
+    conversation.where = wanted
+    conversation.machine = None if wanted == where.CLOUD else machine
+    if conversation.session:
+        conversation.session["where"] = wanted
+        store.save(conversation.session)
+    return conversation.machine
+
+
 def switch_where(conversation, wanted, gateway, machine, output):
     """/where: show the mode, or change it. Returns the machine now in use."""
     if not wanted:
@@ -821,19 +844,34 @@ def switch_where(conversation, wanted, gateway, machine, output):
     if wanted not in where.WHERE.choices:
         print("Use /where local, /where auto, or /where cloud.")
         return machine
-    session = conversation.session
-    if session and where.CLOUD in (wanted, conversation.where) and wanted != conversation.where:
+    if fixed_machine(conversation, wanted):
         print("This conversation's machine is fixed. Use /new, then /where " + wanted + ".")
         return machine
-    if wanted != where.CLOUD and machine is None:
-        machine = connect_machine(gateway)
-    conversation.where = wanted
-    conversation.machine = None if wanted == where.CLOUD else machine
-    if session:
-        session["where"] = wanted
-        store.save(session)
+    set_where(conversation, wanted, gateway)
     print("Grok Bot now works on " + where.WHERE.show(wanted) + ".")
     return conversation.machine
+
+
+def cycle_where(conversation, gateway):
+    """Shift+Tab: the next of Local, Cloud and Any that this conversation allows.
+    Returns the footer notice. It never waits for the app: an offline Mac is skipped."""
+    start = WHERE_CYCLE.index(conversation.where) if conversation.where in WHERE_CYCLE else 0
+    skipped = None
+    for step in range(1, len(WHERE_CYCLE)):
+        wanted = WHERE_CYCLE[(start + step) % len(WHERE_CYCLE)]
+        if fixed_machine(conversation, wanted):
+            continue
+        try:
+            set_where(conversation, wanted, gateway, connect=lambda g: select_machine(g.machines()))
+        except GrokError:
+            skipped = skipped or wanted
+            continue
+        return WHERE_LABELS[wanted] + ": " + where.DETAIL[wanted] + (
+            " (this Mac is not connected)" if skipped else "")
+    if conversation.session:
+        return "This conversation stays " + ("on the cloud computer" if conversation.where == where.CLOUD
+                                             else "on this Mac") + ". /new to switch."
+    return "This Mac is not connected. Open Grok Bot to work locally."
 
 
 def file_by_week(gateway):
@@ -1190,10 +1228,11 @@ def main(argv=None):
 
         def hint():
             current = conversation.machine
-            return ("Grok Bot · Auto" + (" · " + goal.status() if goal.text else ""),
-                    ("Cloud" if current is None else ("Auto" if conversation.where == where.AUTO else "Local")
-                     + " · " + current.get("localToolPermission", "ask"))
-                    + (" · bypass permissions" if args.bypass else ""))
+            right = [current.get("localToolPermission", "ask")] if current else []
+            return (WHERE_LABELS.get(conversation.where, "Local")
+                    + (" · shift+tab to switch" if editor.working is None else "")
+                    + (" · " + goal.status() if goal.text else ""),
+                    " · ".join(right + (["bypass permissions"] if args.bypass else [])))
 
         def save_goal():
             if conversation.session:
@@ -1268,7 +1307,8 @@ def main(argv=None):
                 editor.echo(prompt)
             elif not prompt:
                 try:
-                    prompt, draft = editor.read(cwd=str(cwd), initial=draft, hint=hint), ""
+                    prompt, draft = editor.read(cwd=str(cwd), initial=draft, hint=hint,
+                                                on_mode=lambda: cycle_where(conversation, gateway)), ""
                 except EOFError:
                     break
                 except Wake as woke:
