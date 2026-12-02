@@ -127,6 +127,7 @@ class RexAiTests(unittest.TestCase):
                 grid = rex.splits[1]["layout"]["split"]
                 self.assertEqual(grid["before"]["split"]["ratio"], 0.48)
                 self.assertIn(("focus", "-s", "session:s", "block:3"), rex.calls)
+                self.assertEqual(self.spawned.call_args.kwargs["christmas"], not argv)
                 if argv:
                     self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
                     self.assertTrue(rex.typed["block:6"][0].endswith("--picker-return"))
@@ -137,6 +138,19 @@ class RexAiTests(unittest.TestCase):
         with mock.patch.object(rex_ai.shutil, "which", return_value=None):
             self.run_main(rex)
         self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
+        self.assertFalse(self.spawned.call_args.kwargs["christmas"])
+
+    def test_fit_overrides_saved_picker_zoom_only_for_christmas(self):
+        saved = {"zoom": {"agy": -2, "picker": -1}}
+        args = ["rex", "session:s", '{"picker": "block:picker"}', "0.85"]
+        with mock.patch.object(rex_ai, "load_layout", return_value=saved), \
+                mock.patch.object(rex_ai, "fit_terminal"), \
+                mock.patch.object(rex_ai, "apply_zoom") as apply_zoom:
+            rex_ai.fit_main(args + ["--christmas"])
+            self.assertEqual(list(apply_zoom.call_args.kwargs["zoom"].items()),
+                             [("picker", None), ("agy", -2)])
+            rex_ai.fit_main(args)
+            self.assertEqual(apply_zoom.call_args.kwargs["zoom"], {"agy": -2, "picker": -1})
 
     def test_saved_layout_refits_to_its_ratios_instead_of_default_fs_rows(self):
         rex = FakeRex()
@@ -253,7 +267,7 @@ class RexAiTests(unittest.TestCase):
         self.spawned.assert_called_once()
 
     def zoom(self, start="block:terminal", refuse=False, wander=None, stray=None, ok=False,
-             zoom=rex_ai.ZOOM, initial=None):
+             zoom=rex_ai.ZOOM, initial=None, minimum=-4):
         panes = {r: "block:" + r for r in ("agy", "picker", "codex", "cursor", "claude", "usage", "terminal")}
 
         class App(FakeRex):
@@ -274,8 +288,13 @@ class RexAiTests(unittest.TestCase):
                     block = stray or self.focus
                     if args[-1].endswith("reset"):
                         self.zoomed[block] = 0
+                    elif args[-1].endswith("increase"):
+                        self.zoomed[block] = self.zoomed.get(block, 0) + 1
                     else:
-                        self.zoomed[block] = self.zoomed.get(block, 0) + (1 if args[-1].endswith("increase") else -1)
+                        level = self.zoomed.get(block, 0)
+                        if level <= minimum:
+                            raise RuntimeError('Error: "Decrease Font Size" isn\'t available here right now.')
+                        self.zoomed[block] = level - 1
                 return {}
 
         rex = App()
@@ -296,6 +315,14 @@ class RexAiTests(unittest.TestCase):
         self.assertEqual(rex.zoomed, {"block:picker": -4, "block:terminal": 0})
         rex = self.zoom(ok=True, zoom=zoom)
         self.assertEqual(rex.zoomed, {"block:picker": -4})
+
+    def test_minimum_zoom_handles_rexs_limit_and_continues(self):
+        for start in (0, -12):
+            with self.subTest(start=start):
+                rex = self.zoom(ok=True, zoom={"picker": None, "agy": -2},
+                                initial={"block:picker": start}, minimum=-12)
+                self.assertEqual(rex.zoomed, {"block:picker": -12, "block:agy": -2})
+                self.assertEqual(rex.focus, "block:terminal")
 
     def test_zoom_without_remote_control_moves_no_focus(self):
         rex = self.zoom(refuse=True)

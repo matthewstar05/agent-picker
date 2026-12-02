@@ -336,9 +336,9 @@ def show(rex, session, window):
 
 
 def apply_zoom(rex, session, panes, sleep=time.sleep, *, zoom=ZOOM):
-    """Zoom each pane's text by its saved steps. Rex's font actions work on the
-    pane the app has focused, so each pane is focused in turn and the first
-    focus put back. Stops when Remote Control is off, the tab or focus changes
+    """Zoom each pane's text by its saved steps, or to the minimum for None.
+    Rex's font actions work on the focused pane, so each pane is focused in
+    turn and the original focus is restored. Stops when Remote Control is off, the tab or focus changes
     under it, or a step does not show in the pane it was meant for."""
     def shown():
         """The active tab and its focused block."""
@@ -358,7 +358,7 @@ def apply_zoom(rex, session, panes, sleep=time.sleep, *, zoom=ZOOM):
             return False
         for role, steps in zoom.items():
             block = panes[role]
-            if not steps and cell_height(rex, session, block) == cell_height(rex, session, panes["usage"]):
+            if steps == 0 and cell_height(rex, session, block) == cell_height(rex, session, panes["usage"]):
                 continue
             if focused != block:
                 if shown() != (window, focused):
@@ -366,20 +366,31 @@ def apply_zoom(rex, session, panes, sleep=time.sleep, *, zoom=ZOOM):
                 rex("focus", "-s", session, block, json_out=False)
                 focused = block
                 sleep(0.12)  # let the app receive the server's focus update
+            minimum = steps is None
             action = "reset"
-            if steps:
-                action = "increase" if steps > 0 else "decrease"
-            for _ in range(abs(steps) or 1):
+            if steps != 0:
+                action = "decrease" if minimum or steps < 0 else "increase"
+            limit = 64 if minimum else abs(steps) or 1
+            for _ in range(limit):
                 if shown() != (window, block):
                     raise RuntimeError("focus moved")
                 before = cell_height(rex, session, block)
-                rex("do", "-s", session, "-b", block, "client.font." + action, json_out=False)
+                try:
+                    rex("do", "-s", session, "-b", block, "client.font." + action, json_out=False)
+                except RuntimeError as exc:
+                    # Rex disables Decrease Font Size at the minimum.
+                    if minimum and '"Decrease Font Size" isn\'t available here right now' in str(exc):
+                        break
+                    raise
                 for _ in range(25):
                     if cell_height(rex, session, block) != before:
                         break
                     sleep(0.04)
                 else:
                     raise RuntimeError("zoom did not reach the pane")
+            else:
+                if minimum:
+                    raise RuntimeError("Rex did not reach its minimum font size")
         done = True
     except RuntimeError:
         pass
@@ -391,22 +402,27 @@ def apply_zoom(rex, session, panes, sleep=time.sleep, *, zoom=ZOOM):
     return done
 
 
-def spawn_fit(rex, session, panes, ratio):
+def spawn_fit(rex, session, panes, ratio, *, christmas=False):
     """Fit the tab in the background: an app draws a new tab only once it
     shows it, which can be after rexai has returned."""
     argv = [sys.executable, str(Path(__file__).resolve()), "--fit", rex.binary, session,
             json.dumps(panes), str(ratio)]
+    if christmas:
+        argv.append("--christmas")
     kwargs = {"creationflags": 0x00000008} if sys.platform == "win32" else {"start_new_session": True}
     subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, **kwargs)
 
 
 def fit_main(argv):
-    binary, session, panes, ratio = argv
+    binary, session, panes, ratio, *options = argv
     rex, panes = Rex(binary), json.loads(panes)
     saved = load_layout()
     fit_terminal(rex, session, panes, float(ratio), wait=600, saved_sizes=saved.get("sizes"))
-    apply_zoom(rex, session, panes, zoom=saved.get("zoom", ZOOM))
+    zoom = saved.get("zoom", ZOOM)
+    if "--christmas" in options:
+        zoom = {"picker": None, **{role: steps for role, steps in zoom.items() if role != "picker"}}
+    apply_zoom(rex, session, panes, zoom=zoom)
     return 0
 
 
@@ -488,12 +504,14 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
     label = argv[0] if argv else (Path(cwd).name or "home")
     saved = load_layout()
     commands = {role: picker_command(args) for role, args in (SELECTORS if selectors else PANES).items()}
+    christmas_launched = False
     if not selectors:
         christmas = saved.get("christmas")
         if isinstance(christmas, str):
             executable = shutil.which(os.path.expanduser(christmas))
             if executable:
                 commands["picker"] = shlex.quote(executable)
+                christmas_launched = True
         provider = saved.get("cursor_provider")
         if provider in ("Cursor", "Kiro"):
             commands["cursor"] = picker_command(["--picker-return", "--picker-launch", provider])
@@ -543,7 +561,7 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
     if in_place:
         rex("window", "close", "-s", session, here, json_out=False)
     if not dry():
-        spawn_fit(rex, session, {k: v for k, v in panes.items()}, ratio)
+        spawn_fit(rex, session, {k: v for k, v in panes.items()}, ratio, christmas=christmas_launched)
     print(f"rexai: laid out {label} in {cwd}")
     if in_place:
         if fs:
