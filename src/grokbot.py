@@ -1022,12 +1022,42 @@ def banner(cwd, session=None, mode=None, out=None):
             used += cells(piece)
         lines.append(paint("│", border) + " " + left + body + " " * (text_width - used) + " " + paint("│", border))
     lines.append(paint("╰" + "─" * (gutter + text_width + 2) + "╯", border))
-    room = columns - 1 - 2
-    lines += ["", "  " + paint(fit("To get started, describe a task or try one of these commands:", room), dim), ""]
+    def wrap(text, room):
+        """Word-wrapped lines of at most room cells; a word longer than a line is split."""
+        out, line = [], ""
+        for word in text.split():
+            while cells(word) > room:
+                take = ""
+                for ch in word:
+                    if cells(take) + cell_width(ch) > room:
+                        break
+                    take += ch
+                if line:
+                    out.append(line)
+                out.append(take)
+                line, word = "", word[len(take):]
+            if line and cells(line) + 1 + cells(word) > room:
+                out.append(line)
+                line = ""
+            line = (line + " " + word) if line else word
+        return out + [line] if line else out
+
+    # The intro and tips wrap in a narrow pane instead of being cut off.
+    room = max(8, columns - 1 - 2)
+    lines.append("")
+    lines += ["  " + paint(line, dim) for line in wrap("To get started, describe a task or try one of these commands:", room)]
+    lines.append("")
     for name, desc in TIPS:
-        tip = fit(name + " - " + desc, room)
-        head, rest = tip[:len(name)], tip[len(name):]
+        lead = name + " - "
+        hang = cells(lead) if room - cells(lead) >= 12 else 0    # continuation lines line up after the dash
+        body = wrap(desc, room - hang)
+        if hang:
+            first, more = [lead + body[0]], body[1:]
+        else:
+            first, more = wrap(lead + desc, room)[:1], wrap(lead + desc, room)[1:]
+        head, rest = first[0][:len(name)], first[0][len(name):]
         lines.append("  " + (paint(head, (240, 130, 175), True) if name == "/goal" else paint(head, ink)) + paint(rest, dim))
+        lines += ["  " + " " * hang + paint(line, dim) for line in more]
     # Explicit carriage returns also work when the previous CLI left ONLCR off.
     newline = "\r\n" if tty else "\n"
     out.write((FRESH_SCREEN if tty else "") + newline + newline.join(lines) + newline * 2)
