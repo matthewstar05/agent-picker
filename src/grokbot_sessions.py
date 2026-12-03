@@ -78,6 +78,22 @@ def load(ident=None, cwd=None):
     return matches[0]
 
 
+def remove(ident):
+    """Forget a saved conversation: its file, its lock, and any --reuse name bound to it,
+    so that name starts a new bot next time instead of failing on a deleted one."""
+    if not valid_id(ident):
+        raise GrokError("Invalid saved Grok Bot session identifier.")
+    for path in (directory() / (ident + ".json"), directory() / (ident + ".lock")):
+        path.unlink(missing_ok=True)
+    named = directory().parent / "named"
+    for path in named.glob("*.json") if named.is_dir() else []:
+        try:
+            if json.loads(path.read_text(encoding="utf-8")) == ident:
+                path.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass
+
+
 @contextmanager
 def lease(session):
     if not valid_id(session.get("id")):

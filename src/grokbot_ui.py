@@ -8,6 +8,7 @@ import textwrap
 import threading
 import time
 
+from grokbot_screen import SCREEN
 from star_input import Editor, MENU_ROWS, Wake, cell_width, visible_width
 
 RESET = "\x1b[0m"
@@ -80,9 +81,10 @@ def fit_cells(text, room):
     return out + "…"
 
 
-def worked_rule(took, width, color=True):
+def worked_rule(took, width, color=True, clock=None):
     """Codex's divider after a turn: ─ Worked for 1m 05s · 3:04 PM ────────"""
-    label = "─ Worked for " + elapsed(took) + " · " + time.strftime("%I:%M %p").lstrip("0") + " "
+    clock = clock or time.strftime("%I:%M %p").lstrip("0")
+    label = "─ Worked for " + elapsed(took) + " · " + clock + " "
     return fg("note", label + "─" * max(0, width - 1 - len(label)), color)
 
 
@@ -143,9 +145,10 @@ class Working:
         if raw:
             self.editor._erase()
         while not self.lines.empty():
-            text = self.lines.get()
-            self.out.write((text.replace("\n", "\r\n") if raw else text) + ("\r\n" if raw else "\n"))
-        self.out.flush()
+            item = self.lines.get()
+            # Kept as a function of the width where it wraps itself, so a resize redraws it.
+            SCREEN.write((lambda width, item=item: item(width) + "\n") if callable(item) else item + "\n",
+                         out=self.out, raw=raw)
         if raw:
             self.editor.draw()
 
@@ -205,8 +208,8 @@ class Working:
             self.thread.join()
             self.flush(raw=False)
             took, self.editor.working = time.monotonic() - self.editor.working, None
-        self.out.write("\n" + worked_rule(took, max(20, shutil.get_terminal_size((100, 30)).columns)) + "\n\n")
-        self.out.flush()
+        clock = time.strftime("%I:%M %p").lstrip("0")
+        SCREEN.write(lambda width: "\n" + worked_rule(took, max(20, width), clock=clock) + "\n\n", out=self.out)
         return text
 
 
@@ -224,8 +227,22 @@ class CursorInput(Editor):
         self.queued = []        # messages to send after it, in order
         self.badge = None       # "goal · step 3" while a /goal runs, shown on the working line
 
+    def read(self, *args, **kwargs):
+        SCREEN.reading = True       # what the box draws is not kept: it draws itself again
+        try:
+            return super().read(*args, **kwargs)
+        finally:
+            SCREEN.reading = False
+
     def keys(self, fd, idle):
         for key in super().keys(fd, idle):
+            if key == "resize" and SCREEN.active:
+                # Redraw everything at the new width instead of trusting the terminal's reflow,
+                # which leaves stray copies of the box behind.
+                SCREEN.replay()
+                self.drawn_rows = self.cursor_row = 0
+                yield key
+                continue
             if self.working is not None and not self.menu_items():
                 if key == "tab":
                     key = "enter"                       # queue, as Codex's tab does
@@ -244,6 +261,18 @@ class CursorInput(Editor):
             return super().paint(row, piece)
         size = len(match.group())
         return chip(piece[:size]) + super().paint(row, piece[size:]) if piece[size:] else chip(piece[:size])
+
+    def sent(self, text):
+        """A sent message's block as a function of the width, for a redraw."""
+        def render(width):
+            saved = self.text, self.pos, self.anchor, self.row_starts, self.row_lens
+            self.text, self.pos, self.anchor = text, len(text), None
+            try:
+                rows, _ = self.wrap(self.prompt_width, width - 1)
+                return "\r\n".join(self.block(rows, width)) + "\r\n"
+            finally:
+                self.text, self.pos, self.anchor, self.row_starts, self.row_lens = saved
+        return render
 
     def echo(self, text):
         """Show a sent message in the transcript the way a submitted prompt is left."""
@@ -301,13 +330,15 @@ class CursorInput(Editor):
         out = [self.rewind() + "\x1b[J"]
         rows, (cursor_row, cursor_col) = self.wrap(self.prompt_width, width - 1)
         if final and self.working is not None:
-            sys.stdout.write("".join(out))     # a queued message shows above the box, not as sent
-            sys.stdout.flush()
+            with SCREEN.muted():
+                sys.stdout.write("".join(out))     # a queued message shows above the box, not as sent
+                sys.stdout.flush()
             self.drawn_rows = self.cursor_row = 0
             return
         if final:
-            sys.stdout.write("".join(out) + "\r\n".join(self.block(rows, width)) + "\r\n")
-            sys.stdout.flush()
+            with SCREEN.muted():
+                sys.stdout.write("".join(out))
+            SCREEN.write(self.sent(self.text), raw=True)
             self.drawn_rows = self.cursor_row = 0
             return
         items = self.menu_items()

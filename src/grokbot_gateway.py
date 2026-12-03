@@ -520,6 +520,22 @@ class Gateway:
         self.call("updateAgent", {"id": ident, "profile": profile, "editedFields": ["name"]})
         return True
 
+    def delete(self, ident):
+        """Delete a bot in Grok Bot, as the app's delete does. One already gone counts as deleted."""
+        if ident in self.temporal_agents:
+            try:
+                self.account("DeleteGrokBotAgent", {"id": ident})
+            except GrokError as exc:
+                if exc.status != 404:
+                    raise
+            return
+        data = self.call("deleteAgents", {"ids": [ident]})
+        data = data if isinstance(data, dict) else {}
+        if ident in (data.get("refusedAgentIds") or []):
+            raise GrokError("Grok Bot refused to delete this bot.", "rejected")
+        if ident in (data.get("failedAgentIds") or []):
+            raise GrokError("Grok Bot could not delete this bot. Try again.")
+
     def thread(self, ident, root):
         return self.call("getAgentThread", {"id": ident, "rootId": root})
 

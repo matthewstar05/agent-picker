@@ -69,6 +69,30 @@ def mark_seen(ident, now=None):
         pass
 
 
+def hidden_path():
+    return store.directory().parent / "hidden.json"
+
+
+def hidden_ids():
+    """Bots hidden from the picker with ← Hide. They stay in Grok Bot and on disk."""
+    try:
+        import json
+        data = json.loads(hidden_path().read_text())
+        return {str(ident) for ident in data} if isinstance(data, list) else set()
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def set_hidden(ident, hide):
+    ids = hidden_ids()
+    ids = ids | {ident} if hide else ids - {ident}
+    try:
+        store.write_json(hidden_path(), sorted(ids))
+    except OSError:
+        pass
+    return ids
+
+
 def unread(row, remote, marks):
     """Grok Bot did something after the CLI last showed this bot, it was last
     opened here, or it was last viewed in the app."""
@@ -227,14 +251,18 @@ class View:
     """What the picker shows: the search, the tab, the folder, grouping, and the selection.
     By default every folder's bots are in one list, newest first."""
 
-    def __init__(self, query="", live=OFFLINE):
+    def __init__(self, query="", live=OFFLINE, hidden=None):
         self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, False, live
+        self.hidden = set(hidden or ())   # ids hidden with ← Hide
+        self.show_hidden = False          # list the hidden bots instead of the others
+        self.menu = None                  # the ← menu: {"index": n, "confirm": bool}
+        self.notice = ""                  # what the last menu action did
         self.folder = None      # None: all folders
         self.by_name = False    # s: sort by title A to Z instead of newest first
         self.index = self.top = 0
 
     def in_folder(self, row):
-        return self.folder is None or row["cwd"] == self.folder
+        return (self.folder is None or row["cwd"] == self.folder) and (row["id"] in self.hidden) == self.show_hidden
 
     def cycle_folder(self, rows, step):
         """f and F: step through all folders, then each folder, newest first."""
@@ -322,7 +350,8 @@ def tabs(rows, view, width, color=True):
 def keys_lines(view, width, color=True):
     """The key hints, wrapped onto a second line in a narrow pane rather than cut."""
     pairs = ([("esc", "done"), ("↑/↓", "move"), ("enter", "open")] if view.searching else
-             [("→", "back to CLI"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"), ("/", "search"),
+             [("→", "back to CLI"), ("←", "delete or hide"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"),
+              ("/", "search"),
               ("f", "folder"), ("g", "group"), ("s", "sort"), ("n", "new")])
     lines, line, used = [], "", 0
     for key, label in pairs:
@@ -336,6 +365,67 @@ def keys_lines(view, width, color=True):
     return lines + [line]
 
 
+def menu_items(view, row):
+    """The ← menu for the selected bot: (action, label) pairs."""
+    if view.show_hidden:
+        items = [("unhide", "Unhide"), ("delete", "Delete (also in Grok Bot)")] if row else []
+        return items + [("visible", "Back to visible bots")]
+    items = [("delete", "Delete (also in Grok Bot)"), ("hide", "Hide")] if row else []
+    return items + [("hidden", f"Show hidden bots ({len(view.hidden)})")]
+
+
+def menu_lines(view, row, width, color=True):
+    """The ← menu, in place of the selected bot's details."""
+    name = subject(row, view.live) if row else "No bot selected"
+    lines = [paint(fit("Manage: " + name, width), INK, True, color=color)]
+    if view.menu.get("confirm"):
+        lines += [paint(fit("Delete this bot here and in the Grok Bot app? This cannot be undone.", width), PINK, color=color),
+                  "", paint("enter", INK, True, color=color) + paint(" delete   ", DIM, color=color)
+                  + paint("esc", INK, True, color=color) + paint(" cancel", DIM, color=color)]
+        return lines
+    items = menu_items(view, row)
+    view.menu["index"] = max(0, min(view.menu["index"], len(items) - 1))
+    for number, (_, label) in enumerate(items):
+        if number == view.menu["index"]:
+            lines.append(paint(fit("› " + label, width).ljust(min(width, 34)), BAR_TEXT, True, BAR, color))
+        else:
+            lines.append(paint(fit("  " + label, width), INK, color=color))
+    return lines + ["", paint("↑/↓", INK, True, color=color) + paint(" choose   ", DIM, color=color)
+                    + paint("enter", INK, True, color=color) + paint(" do it   ", DIM, color=color)
+                    + paint("esc", INK, True, color=color) + paint(" close", DIM, color=color)]
+
+
+def act(view, rows, row, action, gateway=None):
+    """Do a ← menu action. Returns the notice to show."""
+    if action == "hide":
+        view.hidden = set_hidden(row["id"], True)
+        return "Hidden: " + subject(row, view.live) + ". ← Show hidden bots to see it again."
+    if action == "unhide":
+        view.hidden = set_hidden(row["id"], False)
+        return "Unhidden: " + subject(row, view.live)
+    if action in ("hidden", "visible"):
+        view.show_hidden = action == "hidden"
+        view.index = view.top = 0
+        return ""
+    if action == "delete":
+        name = subject(row, view.live)
+        try:
+            if gateway is None:
+                from grokbot_gateway import Gateway
+                gateway = Gateway()
+            if row.get("harness") == "temporal":
+                gateway.temporal_agents.add(row["id"])
+            gateway.delete(row["id"])
+        except Exception as exc:     # the network, a signed-out account, a refusal
+            return "Not deleted: " + CONTROL.sub(" ", str(exc))
+        store.remove(row["id"])
+        if row["id"] in view.hidden:
+            view.hidden = set_hidden(row["id"], False)
+        rows[:] = [other for other in rows if other["id"] != row["id"]]
+        return "Deleted: " + name
+    return ""
+
+
 def render(rows, view, width, height, now=None, color=True):
     """The whole picker screen as exactly height lines, scrolled so the selection shows."""
     now = time.time() if now is None else now
@@ -344,7 +434,8 @@ def render(rows, view, width, height, now=None, color=True):
     view.index = min(view.index, max(0, len(items) - 1))
     head_title = "Grok Bot command center"
     place = "All folders" if view.folder is None else (Path(view.folder).name or view.folder)
-    folder = "   Folder: " + place + ("  · grouped" if view.grouped else "") + ("  · A–Z" if view.by_name else "")
+    folder = ("   Folder: " + place + ("  · grouped" if view.grouped else "") + ("  · A–Z" if view.by_name else "")
+              + ("  · hidden bots" if view.show_hidden else ""))
     head = [paint(fit(head_title, width), INK, True, color=color)
             + paint(fit(folder, width - cells(head_title)), PINK if view.folder else DIM, color=color)
             + paint(fit("  f", width - cells(head_title + folder)), DIM, color=color),
@@ -354,7 +445,12 @@ def render(rows, view, width, height, now=None, color=True):
                     + (paint("▏", PINK, color=color) if view.searching else ""))
     head.append("")
     selected = entries[items[view.index]][1] if items else None
-    foot = (details(selected, now, width, color, view.live) if selected else ["", ""]) + [""] + keys_lines(view, width, color)
+    if view.menu is not None:
+        foot = menu_lines(view, selected, width, color)
+    else:
+        foot = (details(selected, now, width, color, view.live) if selected else ["", ""]) + [""] + keys_lines(view, width, color)
+        if view.notice:
+            foot[1] = paint(fit(view.notice, width), PINK, color=color)
     room = max(1, height - len(head) - len(foot) - 1)
     body = []
     for number, entry in enumerate(entries):
@@ -367,7 +463,8 @@ def render(rows, view, width, height, now=None, color=True):
             body.append(item_line(entry[1], items and number == items[view.index], view.grouped, width, now, color,
                                   view.live))
     if not entries:
-        body.append(paint("  No saved bots match." if view.query or view.tab else
+        body.append(paint("  No hidden bots. ← for the menu." if view.show_hidden and not (view.query or view.tab) else
+                          "  No saved bots match." if view.query or view.tab else
                           "  No saved bots outside star and run-* yet.", DIM, color=color))
     if items:
         line = items[view.index]
@@ -391,21 +488,55 @@ def pick(query="", rows=None, out=None, gateway=None):
     from platform_runtime import Terminal
     rows = browsable() if rows is None else rows
     out = out or sys.stdout
-    view = View(query, Live(gateway, rows) if gateway else OFFLINE)
+    view = View(query, Live(gateway, rows) if gateway else OFFLINE, hidden_ids())
     terminal = Terminal()
     out.write("\x1b[?1049h\x1b[?25l")
     try:
         with terminal:
+            drawn = None
             while True:
-                width, height = shutil.get_terminal_size((100, 30))
-                lines = render(rows, view, width - 1, height)
-                out.write("\x1b[H" + "\r\n".join(line + "\x1b[K" for line in lines) + "\x1b[J")
-                out.flush()
+                size = shutil.get_terminal_size((100, 30))
+                if drawn != size or not view.live.done:
+                    width, height = drawn = size
+                    lines = render(rows, view, width - 1, height)
+                    out.write("\x1b[H" + "\r\n".join(line + "\x1b[K" for line in lines) + "\x1b[J")
+                    out.flush()
                 entries = view.entries(rows)
                 items = [entry[1] for entry in entries if entry[0] == "item"]
-                if not view.live.done and not terminal.wait(0.15):
-                    continue          # redraw while Grok Bot's statuses are still arriving
+                # Wait briefly for a key, so a resize or zoom redraws at once and Grok Bot's
+                # statuses show as they arrive, instead of only after the next key.
+                wait = getattr(terminal, "wait", None)
+                if wait and not wait(0.15 if not view.live.done else 0.1):
+                    continue
+                drawn = None          # a key: draw its result
                 key = terminal.read_key()
+                view.notice = ""
+                selected = items[view.index] if items else None
+                if view.menu is not None:
+                    actions = menu_items(view, selected)
+                    if view.menu.get("confirm"):
+                        if key in ("\r", "\n"):
+                            view.notice = act(view, rows, selected, "delete", gateway)
+                            view.index = max(0, min(view.index, len(view.shown(rows)) - 1))
+                        view.menu = None            # any other key cancels
+                    elif key in ("up", "k", "\x10"):
+                        view.menu["index"] = max(0, view.menu["index"] - 1)
+                    elif key in ("down", "j", "\x0e"):
+                        view.menu["index"] = min(len(actions) - 1, view.menu["index"] + 1)
+                    elif key in ("\r", "\n"):
+                        action = actions[view.menu["index"]][0]
+                        if action == "delete":
+                            view.menu["confirm"] = True
+                        else:
+                            view.menu = None
+                            view.notice = act(view, rows, selected, action, gateway)
+                            view.index = max(0, min(view.index, len(view.shown(rows)) - 1))
+                    elif key in ("esc", "left", "right", "q", "\x03", "\x04"):
+                        view.menu = None
+                    continue
+                if key == "left":
+                    view.menu, view.searching = {"index": 0, "confirm": False}, False
+                    continue
                 if key in ("\r", "\n"):
                     if items:
                         mark_seen(items[view.index]["id"])

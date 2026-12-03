@@ -23,6 +23,7 @@ import grokbot_bots as bots
 import grokbot_sections as sections
 import grokbot_where as where
 import grokbot_sessions as store
+from grokbot_screen import SCREEN, Recorder
 import rex_status
 from platform_runtime import state_dir
 
@@ -342,8 +343,12 @@ class Output:
         self.route = None       # the last turn's models and usage (routing())
 
     def show(self, text, err=False):
+        """Print a line, or hand it to the running turn's box. text may be a function of
+        the pane's width, so a resize redraws it at the new width."""
         if self.sink:
             self.sink(text)
+        elif callable(text):
+            SCREEN.write(lambda width: text(width) + "\n", out=sys.stderr if err else sys.stdout)
         else:
             print(text, file=sys.stderr if err else sys.stdout, flush=True)
 
@@ -355,7 +360,8 @@ class Output:
                 text = clean("".join(p.get("text", "") for p in event["message"]["content"]))
                 if self.interactive:
                     from grokbot_ui import answer, wrap
-                    text = "\n" + answer(wrap(text, shutil.get_terminal_size((100, 30)).columns), sys.stdout.isatty())
+                    color, reply = sys.stdout.isatty(), text
+                    text = lambda width: "\n" + answer(wrap(reply, width), color)
                 self.show(text)
             elif event["type"] == "tool_call" and (self.interactive or self.verbose):
                 if self.interactive:
@@ -367,9 +373,10 @@ class Output:
                 self.show(("  " if self.interactive else "") + clean(event["text"]), err=True)
             elif event["type"] == "system" and event.get("subtype") == "model":
                 # stdout keeps only the answer in -p text mode, so the route line goes to stderr there.
-                self.show(route_line(event, color=sys.stderr.isatty() or self.interactive,
-                                     width=shutil.get_terminal_size((100, 30)).columns if self.interactive else None),
-                          err=not self.interactive)
+                if self.interactive:
+                    self.show(lambda width: route_line(event, color=True, width=width))
+                else:
+                    self.show(route_line(event, color=sys.stderr.isatty()), err=True)
 
     def text(self, text, final=True):
         self.answer += ("\n\n" if self.answer else "") + text
@@ -1014,22 +1021,25 @@ def show_history(gateway, session, out=None):
     from grokbot_ui import answer, fg, wrap
     out = out or sys.stdout
     color = out.isatty()
-    width = shutil.get_terminal_size((100, 30)).columns
     try:
         if session.get("harness") == "temporal":
             gateway.temporal_agents.add(session["id"])
         log = conversation_log(gateway.history(session["id"]), session)
     except Exception:   # an older gateway, the network, or a deleted bot
         log = local_log(session)
+    def asked(text):
+        def render(width):
+            lines = wrap(text, width, first="› ", rest="  ").split("\n")
+            return ("\n" + fg("goal", "› ", color) + fg("text", lines[0][2:], color)
+                    + "".join("\n" + fg("text", line, color) for line in lines[1:]) + "\n")
+        return render
+
+    def answered(text):
+        return lambda width: "\n" + answer(wrap(text, width), color) + "\n"
+
     for who, text in log:
         text = clean(text).strip()
-        if who == "user":
-            lines = wrap(text, width, first="› ", rest="  ").split("\n")
-            out.write("\n" + fg("goal", "› ", color) + fg("text", lines[0][2:], color)
-                      + "".join("\n" + fg("text", line, color) for line in lines[1:]) + "\n")
-        else:
-            out.write("\n" + answer(wrap(text, width), color) + "\n")
-    out.flush()
+        SCREEN.write(asked(text) if who == "user" else answered(text), out=out)
     return log
 
 
@@ -1107,12 +1117,20 @@ def home(path):
 
 
 def banner(cwd, session=None, mode=None, out=None):
-    """Codex-style header: a rounded card with the mascot, the name and version,
-    and the model, folder and session, then a few commands to try."""
-    from star_input import cell_width
+    """Clear the pane and print the header. It starts what a resize redraws."""
     out = out or sys.stdout
     tty = out.isatty()
-    columns = shutil.get_terminal_size((100, 30)).columns if tty else 100
+    if tty:
+        with SCREEN.muted():
+            out.write(FRESH_SCREEN)
+    SCREEN.clear()
+    SCREEN.write(lambda width: banner_text(cwd, session, mode, tty, width if tty else 100), out=out)
+
+
+def banner_text(cwd, session, mode, tty, columns):
+    """Codex-style header: a rounded card with the mascot, the name and version,
+    and the model, folder and session, then a few commands to try, for a pane columns wide."""
+    from star_input import cell_width
 
     def paint(text, rgb, bold=False):
         return (("\x1b[1m" if bold else "") + f"\x1b[38;2;{';'.join(map(str, rgb))}m{text}\x1b[0m") if tty else text
@@ -1199,8 +1217,7 @@ def banner(cwd, session=None, mode=None, out=None):
         lines += ["  " + " " * hang + paint(line, dim) for line in more]
     # Explicit carriage returns also work when the previous CLI left ONLCR off.
     newline = "\r\n" if tty else "\n"
-    out.write((FRESH_SCREEN if tty else "") + newline + newline.join(lines) + newline * 2)
-    out.flush()
+    return newline + newline.join(lines) + newline * 2
 
 
 def piped(wait=0.2):
@@ -1303,6 +1320,7 @@ def main(argv=None):
     gateway, conversation = Gateway(), None
     output = Output(args.output_format, interactive=not args.printing and sys.stdin.isatty(), verbose=args.verbose)
     rex_title = False
+    streams = None      # stdout and stderr, while an interactive session keeps what it prints
 
     def show_pane_title(text=None):
         if rex_title:
@@ -1337,7 +1355,8 @@ def main(argv=None):
         if command == "bots":
             rows, search = bots.browsable(), " ".join(args.prompt).strip()
             if not (sys.stdin.isatty() and sys.stdout.isatty()):
-                print("\n".join(bots.listing(bots.matches(rows, search))))
+                hidden = bots.hidden_ids()
+                print("\n".join(bots.listing(bots.matches([row for row in rows if row["id"] not in hidden], search))))
                 return 0
             session = bots.pick(search, rows, gateway=gateway)
             if session is None:
@@ -1384,6 +1403,11 @@ def main(argv=None):
             raise GrokError("Use --print for non-interactive tasks.")
         from grokbot_ui import CursorInput, Working, chip as ui_chip, fg as ui_fg, goal_line
         from star_input import Wake
+        if sys.stdout.isatty():
+            # Keep what this session prints, so a resize can redraw it at the new width.
+            streams = sys.stdout, sys.stderr
+            SCREEN.start()
+            sys.stdout, sys.stderr = Recorder(sys.stdout, SCREEN), Recorder(sys.stderr, SCREEN)
         if os.environ.get("REX_SESSION") and sys.stdout.isatty():
             rex_title = True
             show_pane_title(saved_task(session))
@@ -1391,7 +1415,7 @@ def main(argv=None):
         if session:
             # --resume, --continue, resume and bots open with the whole conversation on screen.
             show_history(gateway, session)
-            print("\n" + resumed_line(session) + "\n")
+            SCREEN.write(lambda width: "\n" + resumed_line(session, width) + "\n\n")
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
         runner, draft = Working(editor), ""
@@ -1528,7 +1552,7 @@ def main(argv=None):
                     show_pane_title(saved_task(resumed))
                     banner(cwd, resumed, mode)
                     show_history(gateway, resumed)
-                    print("\n" + resumed_line(resumed) + "\n")
+                    SCREEN.write(lambda width, resumed=resumed: "\n" + resumed_line(resumed, width) + "\n\n")
                     if conversation.session.get("pending"):
                         resume_working()
                 elif verb == "where":
@@ -1591,6 +1615,9 @@ def main(argv=None):
             print("grokbot: " + clean(str(exc)), file=sys.stderr)
         return 1
     finally:
+        if streams:
+            sys.stdout, sys.stderr = streams
+            SCREEN.stop()
         if conversation:
             conversation.release()
         if rex_title:
