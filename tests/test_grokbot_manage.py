@@ -146,6 +146,16 @@ class ScreenTests(unittest.TestCase):
             s.replay(replay)
         self.assertEqual(replay.getvalue(), screen.CLEAR + "w=42\r\nplain line\r\n")
 
+    def test_full_screen_views_like_the_picker_are_never_kept(self):
+        s = screen.Screen()
+        s.start()
+        recorder = screen.Recorder(io.StringIO(), s)
+        recorder.write("before\n\x1b[?1049h\x1b[?25l")
+        recorder.write("\x1b[H› ● can you call people?\r\n")       # a picker frame
+        recorder.write("\x1b[?25h\x1b[?1049lafter\n")
+        self.assertEqual("".join(s.items), "before\nafter\n")
+        self.assertFalse(s.alternate)
+
     def test_screen_keeps_nothing_until_started(self):
         s = screen.Screen()
         s.write("x", out=io.StringIO())

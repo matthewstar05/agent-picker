@@ -19,6 +19,9 @@ import threading
 # only text and colors are kept from a plain print.
 NOT_CONTENT = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-ln-~]|\x1b[=>78]")
 CLEAR = "\x1b[2J\x1b[3J\x1b[H"
+# Full-screen views such as the /bots picker draw on the alternate screen, which
+# leaves the conversation untouched when they close. Nothing drawn there is kept.
+ALTERNATE = re.compile(r"\x1b\[\?(?:1049|1047|47)([hl])")
 LIMIT = 5000        # items kept; older ones scroll away for good
 
 
@@ -34,6 +37,7 @@ def render(item, width):
 class Screen:
     def __init__(self):
         self.items, self.active, self.reading, self.quiet = [], False, False, 0
+        self.alternate = False      # a full-screen view is open
         self.lock = threading.RLock()
 
     @staticmethod
@@ -95,9 +99,17 @@ class Recorder:
 
     def write(self, text):
         screen = self._screen
-        if screen.active and not screen.quiet and not screen.reading:
-            kept = NOT_CONTENT.sub("", text)
-            if kept:
+        if screen.active:
+            # Keep only text shown on the main screen, outside the box and recorded writes.
+            pieces, start = [], 0
+            for switch in ALTERNATE.finditer(text):
+                if not screen.alternate:
+                    pieces.append(text[start:switch.start()])
+                screen.alternate, start = switch.group(1) == "h", switch.end()
+            if not screen.alternate:
+                pieces.append(text[start:])
+            kept = NOT_CONTENT.sub("", "".join(pieces))
+            if kept and not screen.quiet and not screen.reading:
                 screen.record(kept)
         return self._stream.write(text)
 
