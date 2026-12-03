@@ -116,7 +116,7 @@ def where_label(row):
 
 def haystack(row):
     users = " ".join(str(m.get("user", "")) for m in (row.get("messages") or [])[-6:])
-    return " ".join((title(row), row["cwd"], last_task(row), users))
+    return " ".join((str(row.get("title") or ""), title(row), row["cwd"], last_task(row), users))
 
 
 def matches(rows, query):
@@ -201,6 +201,8 @@ def subject(row, live=OFFLINE):
     """What the conversation is about: its name, or the first thing asked in it."""
     if live.name(row):
         return live.name(row)
+    if row.get("title"):        # the title Grok Bot gave the conversation, also its sidebar name
+        return " ".join(CONTROL.sub(" ", str(row["title"])).split())
     if row.get("reuse_name"):
         return title(row)
     messages = row.get("messages") or []
@@ -228,6 +230,7 @@ class View:
     def __init__(self, query="", live=OFFLINE):
         self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, False, live
         self.folder = None      # None: all folders
+        self.by_name = False    # s: sort by title A to Z instead of newest first
         self.index = self.top = 0
 
     def in_folder(self, row):
@@ -240,8 +243,9 @@ class View:
         self.folder, self.index, self.top = choices[(at + step) % len(choices)], 0, 0
 
     def shown(self, rows):
-        return [row for row in matches(rows, self.query)
-                if self.in_folder(row) and FILTERS[self.tab][1](row, self.live.state(row))]
+        shown = [row for row in matches(rows, self.query)
+                 if self.in_folder(row) and FILTERS[self.tab][1](row, self.live.state(row))]
+        return sorted(shown, key=lambda row: subject(row, self.live).casefold()) if self.by_name else shown
 
     def entries(self, rows):
         """Display order: ("group", folder, count) headings and ("item", row) lines.
@@ -319,7 +323,7 @@ def keys_lines(view, width, color=True):
     """The key hints, wrapped onto a second line in a narrow pane rather than cut."""
     pairs = ([("esc", "done"), ("↑/↓", "move"), ("enter", "open")] if view.searching else
              [("→", "back to CLI"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"), ("/", "search"),
-              ("f", "folder"), ("g", "group"), ("n", "new")])
+              ("f", "folder"), ("g", "group"), ("s", "sort"), ("n", "new")])
     lines, line, used = [], "", 0
     for key, label in pairs:
         piece = key + " " + label
@@ -340,7 +344,7 @@ def render(rows, view, width, height, now=None, color=True):
     view.index = min(view.index, max(0, len(items) - 1))
     head_title = "Grok Bot command center"
     place = "All folders" if view.folder is None else (Path(view.folder).name or view.folder)
-    folder = "   Folder: " + place + ("  · grouped" if view.grouped else "")
+    folder = "   Folder: " + place + ("  · grouped" if view.grouped else "") + ("  · A–Z" if view.by_name else "")
     head = [paint(fit(head_title, width), INK, True, color=color)
             + paint(fit(folder, width - cells(head_title)), PINK if view.folder else DIM, color=color)
             + paint(fit("  f", width - cells(head_title + folder)), DIM, color=color),
@@ -435,6 +439,8 @@ def pick(query="", rows=None, out=None, gateway=None):
                     view.cycle_folder(rows, 1 if key == "f" else -1)
                 elif key == "g":
                     view.grouped, view.top = not view.grouped, 0
+                elif key == "s":
+                    view.by_name, view.index, view.top = not view.by_name, 0, 0
                 elif key == "n":
                     return NEW
                 elif key in ("\x7f", "\x08"):
@@ -456,5 +462,5 @@ def listing(rows, now=None):
     now = time.time() if now is None else now
     if not rows:
         return ["No saved bots outside star and run-* yet."]
-    return [f"{row['id']}  {title(row)}  {shorten(row['cwd'])}  {when(now - row.get('updated', now))}  "
+    return [f"{row['id']}  {fit(subject(row), 48)}  {shorten(row['cwd'])}  {when(now - row.get('updated', now))}  "
             f"{fit(last_task(row), 60)}" for row in rows]

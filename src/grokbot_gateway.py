@@ -477,6 +477,49 @@ class Gateway:
             raise GrokError("Invalid Grok Bot transcript.")
         return rows
 
+    def history(self, ident, pages=50):
+        """The whole transcript, oldest first: the tail, then older pages before its first seq,
+        the way the desktop app scrolls back (beforeSeq). Stops at pages * TRANSCRIPT_TAIL entries."""
+        entries, before = {}, None
+        for _ in range(pages):
+            if ident in self.temporal_agents:
+                body = {"agentId": ident, "limit": TRANSCRIPT_TAIL}
+                if before is not None:
+                    body["beforeSeq"] = str(before)
+                data = self.account_read("ListGrokBotTranscriptEntries", body)
+                rows = temporal_transcript(data.get("entries", []) if isinstance(data, dict) else None)
+            else:
+                body = {"id": ident, "limit": TRANSCRIPT_TAIL}
+                if before is not None:
+                    body["beforeSeq"] = before
+                data = self.call("getAgentTranscriptTail", body)
+                rows = data.get("entries", []) if isinstance(data, dict) else []
+                if not isinstance(rows, list) or not all(isinstance(e, dict) for e in rows):
+                    raise GrokError("Invalid Grok Bot transcript.")
+            fresh = [row for row in rows if row.get("id") not in entries]
+            for row in rows:
+                entries.setdefault(row.get("id"), row)
+            seqs = [row["seq"] for row in rows if isinstance(row.get("seq"), (int, float))]
+            if len(rows) < TRANSCRIPT_TAIL or not fresh or not seqs or (before is not None and min(seqs) >= before):
+                break
+            before = int(min(seqs))
+        return sorted(entries.values(), key=lambda row: row.get("seq") if isinstance(row.get("seq"), (int, float)) else 0)
+
+    def rename(self, ident, name):
+        """Rename a bot as the desktop app does. A bot the user renamed in the app keeps
+        its name: only one still named by the CLI ("CLI · ...") is renamed. Returns
+        whether the name was changed."""
+        if ident in self.temporal_agents:
+            self.account("UpdateGrokBotAgent", {"id": ident, "name": name, "partialUpdate": True})
+            return True
+        row = next((row for row in self.agents() if row["id"] == ident), None)
+        if row is None or not str(row.get("name") or "").startswith("CLI · ") or row.get("name") == name:
+            return False
+        profile = {"name": name, "description": str(row.get("description") or "")}
+        profile.update({key: row[key] for key in ("title", "avatarShape", "avatarColor") if isinstance(row.get(key), str)})
+        self.call("updateAgent", {"id": ident, "profile": profile, "editedFields": ["name"]})
+        return True
+
     def thread(self, ident, root):
         return self.call("getAgentThread", {"id": ident, "rootId": root})
 

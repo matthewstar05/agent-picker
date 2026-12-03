@@ -70,6 +70,47 @@ def marker(nonce):
     return "<!-- grokbot-cli:" + nonce + ":done -->"
 
 
+# Each final reply also carries a short title for the conversation so far, and the CLI
+# renames the bot to it, so the sidebar and /bots read "CLI · Phone call setup" instead
+# of the folder name, and the title follows the conversation as it moves on.
+NAME_PREFIX = "CLI · "
+TITLE_MARK = re.compile(r"<!--\s*grokbot-title:\s*(.*?)\s*-->", re.I | re.S)
+DONE_MARK = re.compile(r"<!--\s*grokbot-cli:[^>]*?:done\s*-->")
+TITLE_ASK = ("Also put <!-- grokbot-title: TITLE --> on its own line at the end of your final reply, where TITLE is "
+             "2 to 5 words in sentence case naming what this conversation is about so far, updated as it moves on "
+             "(for example: Phone call inquiry, later Phone call setup).")
+TITLE_CELLS = 48
+
+
+def reply_title(text):
+    """The conversation title a reply carries, cleaned for a sidebar name, or None."""
+    found = TITLE_MARK.findall(text or "")
+    if not found:
+        return None
+    title = " ".join(clean(found[-1]).split()).strip(" \"'`*.:;,-")
+    title = title.removeprefix(NAME_PREFIX).strip()
+    if not re.search(r"\w", title):
+        return None
+    from grokbot_ui import cell_width_of, fit_cells
+    title = title[:1].upper() + title[1:]
+    return fit_cells(title, TITLE_CELLS) if cell_width_of(title) > TITLE_CELLS else title
+
+
+def without_marks(text):
+    """A reply as the user should read it: no done or title markers."""
+    return TITLE_MARK.sub("", DONE_MARK.sub("", text or "")).strip()
+
+
+def first_name(text):
+    """A new bot's name before its first reply titles it: the start of the task."""
+    from grokbot_ui import cell_width_of, fit_cells
+    title = pane_title(text)
+    if cell_width_of(title) <= 40:
+        return title
+    cut = fit_cells(title, 40)[:-1]
+    return (cut.rsplit(" ", 1)[0] if " " in cut else cut).rstrip(" ,.;:-") + "…"   # end on a whole word
+
+
 APP = Path("/Applications/Grok Bot.app")
 
 # A prompt appears in the bot's transcript within seconds of being accepted. A lost
@@ -313,8 +354,8 @@ class Output:
             if event["type"] == "assistant":
                 text = clean("".join(p.get("text", "") for p in event["message"]["content"]))
                 if self.interactive:
-                    from grokbot_ui import wrap
-                    text = "\n" + wrap(text, shutil.get_terminal_size((100, 30)).columns)
+                    from grokbot_ui import answer, wrap
+                    text = "\n" + answer(wrap(text, shutil.get_terminal_size((100, 30)).columns), sys.stdout.isatty())
                 self.show(text)
             elif event["type"] == "tool_call" and (self.interactive or self.verbose):
                 if self.interactive:
@@ -412,7 +453,7 @@ class Conversation:
             except (OSError, subprocess.SubprocessError):
                 pass
 
-    def ensure_session(self):
+    def ensure_session(self, text=None):
         if self.session:
             if self.session["cwd"] != self.cwd:
                 raise GrokError("This session belongs to " + self.session["cwd"] + ". Use --workspace with that directory.")
@@ -421,7 +462,8 @@ class Conversation:
             if self.session.get("harness") == "temporal":
                 self.gateway.temporal_agents.add(self.session["id"])
             return
-        row = self.gateway.create("CLI · " + (self.reuse_name or Path(self.cwd).name), sections.DESCRIPTION)
+        name = self.reuse_name or (first_name(text) if text else "") or Path(self.cwd).name
+        row = self.gateway.create(NAME_PREFIX + name, sections.DESCRIPTION)
         self.session = {"id": row["id"], "cwd": self.cwd, "machine": self.machine["machineId"] if self.machine else None,
                         "machine_label": self.machine.get("label") if self.machine else "cloud", "where": self.where,
                         "created": time.time(), "messages": [], "pending": None, "system": self.system}
@@ -453,10 +495,22 @@ class Conversation:
             location += " " + REA_HINT
         system = self.session.get("system")
         standing = ("Standing instructions for this session (follow them as a system prompt):\n" + system + "\n\n") if system else ""
-        return standing + text + "\n\nCLI instructions: " + location.strip() + " Verify any changes. " + finish
+        titled = "" if getattr(self, "binding", None) else TITLE_ASK + " "   # named --reuse bots keep their fixed name
+        return standing + text + "\n\nCLI instructions: " + location.strip() + " Verify any changes. " + titled + finish
+
+    def retitle(self, title):
+        """Rename the bot to the title its latest reply gave. Naming is cosmetic: a failed
+        rename never fails the turn, and a name the user gave in the app is kept."""
+        if not title or self.binding or self.session.get("starployment") or title == self.session.get("title"):
+            return
+        self.session["title"] = title
+        try:
+            self.gateway.rename(self.session["id"], NAME_PREFIX + title)
+        except Exception:
+            pass
 
     def turn(self, text=None):
-        self.ensure_session()
+        self.ensure_session(text)
         with store.lease(self.session):
             # Read after taking the lease so another pane cannot leave an unseen turn.
             self.session = store.load(self.session["id"], self.cwd)
@@ -603,6 +657,7 @@ class Conversation:
         shown = set(pending.get("shown", []))
         done, final_text, settled, polls, quiet, seen = False, "", 0, 0, 0, None
         last_reply, idle_since = "", None   # the latest reply, and since when the bot has sat idle without new entries
+        title = None                        # the conversation title the latest reply gave
         while time.monotonic() < deadline:
             entries = self.watch_read(self.gateway.transcript, deadline)
             polls += 1
@@ -657,7 +712,8 @@ class Conversation:
                 text = entry_text(entry)
                 reply = kind == "send-message" and text and (not isinstance(message, dict) or message.get("type") in (None, "text"))
                 if reply:
-                    last_reply = text.replace(marker(pending["nonce"]), "").strip()
+                    title = reply_title(text) or title
+                    last_reply = without_marks(text)
                 if kind == "send-message" and final:
                     done, final_text = True, last_reply
                 if ident not in shown:
@@ -699,6 +755,7 @@ class Conversation:
                     self.output.text(final_text)   # -p printed it only as progress, so print it as the answer
             if settled >= 2:
                 route = self.routed(pending)
+                self.retitle(title)
                 self.session["messages"].append({"user": pending["text"], "assistant": final_text, "at": time.time(),
                                                  **({"route": route} if route else {})})
                 self.session["messages"] = self.session["messages"][-100:]
@@ -905,6 +962,88 @@ def recap(session, exchanges=2, lines=12):
         print()
     if (session.get("pending") or {}).get("text"):
         print(fg("note", "Still working on: " + clean(session["pending"]["text"]).strip(), color) + "\n")
+
+
+STANDING = "Standing instructions for this session (follow them as a system prompt):\n"
+
+
+def conversation_log(entries, session):
+    """("user", text) and ("bot", text) pairs from a bot's transcript, oldest first, as the
+    user wrote and read them: without the CLI's added instructions or markers. Anything the
+    user or bot wrote in the Grok Bot app is included too. A turn that is still pending
+    stops at what the CLI has already shown, since watching it shows the rest."""
+    pending = session.get("pending") or {}
+    root, shown = pending.get("root"), set(pending.get("shown") or [])
+    started = (pending.get("started") or 0) * 1000
+    standing = STANDING + session["system"] + "\n\n" if session.get("system") else ""
+    log, after = [], False
+    for entry in entries:
+        ident = entry.get("id")
+        if pending:
+            after = after or ident == root or (not root and isinstance(entry.get("timestampMs"), (int, float))
+                                                and entry["timestampMs"] >= started)
+            if after and ident != root and ident not in shown:
+                continue
+        text, message = entry_text(entry), entry.get("message") or {}
+        if entry.get("role") == "user":
+            text = text[len(standing):] if standing and text.startswith(standing) else text
+            head, cut, _ = text.rpartition("\n\nCLI instructions: ")
+            text = (head if cut else text).strip()
+            if text:
+                log.append(("user", text))
+        elif entry.get("kind") == "send-message" and (not isinstance(message, dict) or message.get("type") in (None, "text")):
+            text = without_marks(text)
+            if text:
+                log.append(("bot", text))
+    return log
+
+
+def local_log(session):
+    """The same pairs from the CLI's own saved copy, when Grok Bot cannot be read."""
+    log = []
+    for message in session.get("messages") or []:
+        log += [("user", message.get("user", ""))] + ([("bot", message["assistant"])] if message.get("assistant") else [])
+    if (session.get("pending") or {}).get("text"):
+        log.append(("user", session["pending"]["text"]))
+    return [(who, text) for who, text in log if str(text).strip()]
+
+
+def show_history(gateway, session, out=None):
+    """Print the bot's whole conversation, read from Grok Bot, so a resumed bot opens
+    with everything said in it on screen. Falls back to the CLI's saved turns."""
+    from grokbot_ui import answer, fg, wrap
+    out = out or sys.stdout
+    color = out.isatty()
+    width = shutil.get_terminal_size((100, 30)).columns
+    try:
+        if session.get("harness") == "temporal":
+            gateway.temporal_agents.add(session["id"])
+        log = conversation_log(gateway.history(session["id"]), session)
+    except Exception:   # an older gateway, the network, or a deleted bot
+        log = local_log(session)
+    for who, text in log:
+        text = clean(text).strip()
+        if who == "user":
+            lines = wrap(text, width, first="› ", rest="  ").split("\n")
+            out.write("\n" + fg("goal", "› ", color) + fg("text", lines[0][2:], color)
+                      + "".join("\n" + fg("text", line, color) for line in lines[1:]) + "\n")
+        else:
+            out.write("\n" + answer(wrap(text, width), color) + "\n")
+    out.flush()
+    return log
+
+
+def resumed_line(session, width=None, color=None):
+    """ "Resumed - <bot title>", centered in the pane."""
+    from grokbot_ui import cell_width_of, fg, fit_cells
+    width = width or shutil.get_terminal_size((100, 30)).columns
+    color = sys.stdout.isatty() if color is None else color
+    label, room = "Resumed - ", max(12, width - 1)
+    name = bots.subject(session)
+    if cell_width_of(label + name) > room:
+        name = fit_cells(name, room - len(label))
+    pad = max(0, (room - cell_width_of(label + name)) // 2)
+    return " " * pad + fg("note", label, color) + fg("text", name, color)
 
 
 def list_sessions(cwd):
@@ -1249,8 +1388,10 @@ def main(argv=None):
             rex_title = True
             show_pane_title(saved_task(session))
         banner(cwd, session, mode)
-        if command == "bots" and session:
-            recap(session)
+        if session:
+            # --resume, --continue, resume and bots open with the whole conversation on screen.
+            show_history(gateway, session)
+            print("\n" + resumed_line(session) + "\n")
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
         runner, draft = Working(editor), ""
@@ -1385,12 +1526,11 @@ def main(argv=None):
                     conversation.where = mode
                     goal = Goal(resumed.get("goal"))
                     show_pane_title(saved_task(resumed))
-                    if verb == "bots":
-                        banner(cwd, resumed, mode)
-                        recap(resumed)
+                    banner(cwd, resumed, mode)
+                    show_history(gateway, resumed)
+                    print("\n" + resumed_line(resumed) + "\n")
                     if conversation.session.get("pending"):
                         resume_working()
-                    print("Resumed " + conversation.session["id"])
                 elif verb == "where":
                     switch_where(conversation, rest.strip(), gateway, conversation.machine, output)
                 elif verb == "status":

@@ -17,7 +17,8 @@ COLORS = {"text": (225, 225, 230), "mark": (185, 185, 195), "ghost": (125, 125, 
           "label": (200, 200, 210), "note": (135, 135, 145), "mode": (225, 165, 190),
           "select": (45, 44, 46), "pick": (245, 245, 250),
           "selection": (240, 240, 245), "selection_text": (30, 30, 34),   # selected prompt text: dark on white
-          "goal": (240, 130, 175), "goal_text": (30, 18, 26), "rule": (70, 70, 76)}
+          "goal": (240, 130, 175), "goal_text": (30, 18, 26), "rule": (70, 70, 76),
+          "answer": (180, 180, 188)}   # replies: a step grayer than the questions above them
 
 # The command that keeps working toward an objective, highlighted wherever it shows.
 GOAL_COMMAND = re.compile(r"/goal(?=\s|$)")
@@ -25,6 +26,11 @@ GOAL_COMMAND = re.compile(r"/goal(?=\s|$)")
 
 def fg(name, text, color=True):
     return f"\x1b[38;2;{';'.join(map(str, COLORS[name]))}m{text}{RESET}" if color else text
+
+
+def answer(text, color=True):
+    """A reply block in the answer gray, colored line by line so each line keeps it."""
+    return "\n".join(fg("answer", line, color) if line else line for line in text.split("\n"))
 
 
 def chip(text, color=True):
