@@ -228,6 +228,8 @@ class CursorInput(Editor):
         self.badge = None       # "goal · step 3" while a /goal runs, shown on the working line
 
     def read(self, *args, **kwargs):
+        if SCREEN.stale():
+            SCREEN.replay()         # resized while the box was closed (in /bots, or between turns)
         SCREEN.reading = True       # what the box draws is not kept: it draws itself again
         try:
             return super().read(*args, **kwargs)
@@ -236,7 +238,7 @@ class CursorInput(Editor):
 
     def keys(self, fd, idle):
         for key in super().keys(fd, idle):
-            if key == "resize" and SCREEN.active:
+            if key == "resize" and SCREEN.active or SCREEN.stale():
                 # Redraw everything at the new width instead of trusting the terminal's reflow,
                 # which leaves stray copies of the box behind.
                 SCREEN.replay()

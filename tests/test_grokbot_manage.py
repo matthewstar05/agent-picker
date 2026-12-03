@@ -156,6 +156,17 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual("".join(s.items), "before\nafter\n")
         self.assertFalse(s.alternate)
 
+    def test_a_resize_while_the_box_was_closed_is_caught_up(self):
+        s = screen.Screen()
+        s.start()
+        with patch.object(screen.Screen, "columns", staticmethod(lambda: 80)):
+            s.write(lambda width: "card %d\n" % width, out=io.StringIO())
+            self.assertFalse(s.stale())
+        with patch.object(screen.Screen, "columns", staticmethod(lambda: 50)):
+            self.assertTrue(s.stale())      # resized in /bots: the next read redraws
+            s.replay(io.StringIO())
+            self.assertFalse(s.stale())
+
     def test_screen_keeps_nothing_until_started(self):
         s = screen.Screen()
         s.write("x", out=io.StringIO())

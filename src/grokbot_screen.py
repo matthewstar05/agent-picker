@@ -38,6 +38,7 @@ class Screen:
     def __init__(self):
         self.items, self.active, self.reading, self.quiet = [], False, False, 0
         self.alternate = False      # a full-screen view is open
+        self.width = None           # the width the kept items were last printed at
         self.lock = threading.RLock()
 
     @staticmethod
@@ -45,19 +46,26 @@ class Screen:
         return shutil.get_terminal_size((100, 30)).columns
 
     def start(self):
-        self.active, self.items = True, []
+        self.active, self.items, self.width = True, [], None
 
     def stop(self):
-        self.active, self.items = False, []
+        self.active, self.items, self.width = False, [], None
 
     def clear(self):
         """The screen was cleared (a new header): nothing above it is redrawn."""
         with self.lock:
-            self.items = []
+            self.items, self.width = [], None
+
+    def stale(self):
+        """The pane changed width since the kept items were printed, perhaps while a
+        full-screen view was open or nothing was reading keys, so they need a redraw."""
+        return self.active and bool(self.items) and self.width is not None and self.columns() != self.width
 
     def record(self, item):
         if self.active:
             with self.lock:
+                if self.width is None:
+                    self.width = self.columns()
                 self.items.append(item)
                 del self.items[:-LIMIT]
 
@@ -85,6 +93,7 @@ class Screen:
         width = self.columns()
         with self.lock:
             text = "".join(render(item, width) for item in self.items)
+            self.width = width
         with self.muted():
             out.write(CLEAR + crlf(text))
             out.flush()
