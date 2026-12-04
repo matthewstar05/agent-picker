@@ -1,8 +1,10 @@
 """Browse saved CLI bots across every workspace and pick one to continue.
 
-The desktop sidebar names each CLI bot after its workspace folder ("CLI · JOB").
-Bots started from the home folder ("star") and JobHub's scratch runs ("run-…")
-are automated noise there, so the browser leaves them out.
+The desktop sidebar names each CLI bot after its conversation ("CLI · Vercel setup").
+JobHub's scratch runs ("run-…") and the one-line smoke tests agents send to
+check the CLI works ("Reply with exactly the word OK…") are automated noise
+there, so the browser leaves them out. Bots started from any other folder,
+the home folder included, are the user's own and stay listed.
 """
 
 import os
@@ -33,9 +35,25 @@ def title(row):
     return CONTROL.sub("", row.get("reuse_name") or Path(row["cwd"]).name or row["cwd"])
 
 
-def hidden(row, home=None):
-    name = title(row)
-    return name == Path(home or Path.home()).name or name.startswith("run-")
+# How agents' smoke tests open: "Reply with exactly the word OK", "Reply with JSON only: …".
+PROBE = re.compile(r"\s*reply with (?:exactly|just|only|json|one word)\b", re.IGNORECASE)
+
+
+def probe(row):
+    """A smoke test: one prompt, or one /goal, that only asks for a fixed reply."""
+    asked = [str(m.get("user", "")) for m in row.get("messages") or []]
+    if row.get("pending"):
+        asked.append(str(row["pending"].get("text") or ""))
+    # A /goal's steps are sent for it, so the goal itself is the one prompt.
+    goal = [text for text in asked if text.startswith(("[Goal]", "[Goal, step "))]
+    asked = [text for text in asked if text not in goal]
+    if goal:
+        asked.append(str((row.get("goal") or {}).get("text") or goal[0]))
+    return len(asked) == 1 and bool(PROBE.match(asked[0]))
+
+
+def hidden(row):
+    return Path(row["cwd"]).name.startswith("run-") or probe(row)
 
 
 def identity(ident):
@@ -110,9 +128,9 @@ def last_task(row):
     return " ".join(CONTROL.sub(" ", str(text)).split())
 
 
-def browsable(home=None):
+def browsable():
     """Saved bots worth continuing, newest first: not hidden, workspace still present."""
-    return [row for row in store.sessions() if not hidden(row, home) and Path(row["cwd"]).is_dir()]
+    return [row for row in store.sessions() if not hidden(row) and Path(row["cwd"]).is_dir()]
 
 
 def ago(seconds):

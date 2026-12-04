@@ -48,7 +48,7 @@ class GrokBotBotsTests(unittest.TestCase):
         for name, folder in folders.items():
             if name != "gone":
                 folder.mkdir(parents=True)
-        rows = [("job", "Fix the resume tests"), ("web", "Deploy the landing page"), ("home", "Add my Rec shifts"),
+        rows = [("job", "Fix the resume tests"), ("web", "Deploy the landing page"), ("home", "Reply with exactly the word OK and nothing else."),
                 ("run", '{"results": []}'), ("gone", "Old smoke test")]
         for stamp, (ident, (name, task)) in enumerate(zip(IDS, rows)):
             sessions.save({"id": ident, "cwd": str(folders[name]), "machine": "local", "where": "local",
@@ -58,18 +58,41 @@ class GrokBotBotsTests(unittest.TestCase):
             row["updated"] = 1000 + stamp
             sessions.write_json(path, row)
 
-    def test_star_run_and_deleted_folders_are_left_out_newest_first(self):
-        rows = bots.browsable(home=self.home)
+    def test_smoke_tests_run_and_deleted_folders_are_left_out_newest_first(self):
+        rows = bots.browsable()
         self.assertEqual([bots.title(row) for row in rows], ["site", "JOB"])
 
+    def test_the_users_own_bots_from_the_home_folder_are_listed(self):
+        ident = "66666666-6666-4666-8666-666666666666"
+        sessions.save({"id": ident, "cwd": str(self.home), "machine": "local", "where": "local",
+                       "title": "Vercel setup", "pending": None,
+                       "messages": [{"user": "Set up Vercel for me.", "assistant": "Vercel works now."}]})
+        rows = bots.browsable()
+        self.assertEqual([row["id"] for row in rows][:1], [ident])
+        self.assertEqual(bots.subject(rows[0]), "Vercel setup")
+
+    def test_only_one_line_fixed_reply_prompts_count_as_smoke_tests(self):
+        def row(*prompts):
+            return {"cwd": str(self.home), "messages": [{"user": p, "assistant": "ok"} for p in prompts]}
+        for prompt in ("Reply with JSON only: {\"ok\": true}", "reply with just: ok",
+                       "Reply with exactly one word: ready. Do not use any tools."):
+            self.assertTrue(bots.hidden(row(prompt)), prompt)
+        self.assertTrue(bots.hidden({"cwd": str(self.home), "pending": {"text": "Reply with exactly OK"}}))
+        goal = row("[Goal] Reply with exactly the word ready, then finish.", "[Goal, step 2] keep going")
+        self.assertTrue(bots.hidden(dict(goal, goal={"text": "Reply with exactly the word ready, then finish."})))
+        self.assertFalse(bots.hidden(dict(row("[Goal] ship it"), goal={"text": "Ship the site"})))
+        for kept in (row("Reply with exactly OK", "now fix the build"), row("reply to my landlord's email"),
+                     row("test"), row("Add my Rec shifts")):
+            self.assertFalse(bots.hidden(kept))
+
     def test_search_matches_folder_and_task(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         self.assertEqual([bots.title(row) for row in bots.matches(rows, "landing")], ["site"])
         self.assertEqual([bots.title(row) for row in bots.matches(rows, "job")], ["JOB"])
         self.assertEqual(bots.matches(rows, "zzzz"), [])
 
     def test_render_fits_the_width_and_keeps_the_selection_on_screen(self):
-        rows = [dict(row, id=str(n)) for n in range(20) for row in bots.browsable(home=self.home)]
+        rows = [dict(row, id=str(n)) for n in range(20) for row in bots.browsable()]
         view = bots.View()
         view.index = 30
         lines = bots.render(rows, view, 40, 16, now=2000)
@@ -80,7 +103,7 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertIn("All 40", lines[1])
 
     def test_a_narrow_pane_wraps_the_tabs_instead_of_dropping_them(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         lines = bots.render(rows, bots.View(), 44, 20, now=2000, color=False)
         self.assertTrue(all(visible_width(line) <= 44 for line in lines))
         tabs = " ".join(lines[1:3])
@@ -88,7 +111,7 @@ class GrokBotBotsTests(unittest.TestCase):
             self.assertIn(name, tabs)
 
     def test_one_newest_first_list_by_default_and_f_filters_by_folder(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         older = dict(rows[0], id="66666666-6666-4666-8666-666666666666", updated=500)
         rows = [rows[0], rows[1], older]          # site, JOB, then an older site bot
         view = bots.View()
@@ -108,7 +131,7 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(view.folder, str(self.root / "JOB"))
 
     def test_g_groups_bots_by_folder_newest_first(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         view = bots.View()
         view.grouped = True
         grouped = bots.render(rows, view, 80, 24, now=2000, color=False)
@@ -140,7 +163,7 @@ class GrokBotBotsTests(unittest.TestCase):
         return live
 
     def test_a_stale_pending_task_is_ready_not_working(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         rows = [dict(rows[0], pending={"text": "Deploy"}), dict(rows[1], pending={"text": "Fix"})]
         live = self.live([{"id": IDS[1], "isRunningTurn": False, "name": "CLI · site"},
                           {"id": IDS[0], "isRunningTurn": True, "name": "Resume test fixes"}], rows)
@@ -158,14 +181,14 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(bots.identity(IDS[0]), bots.identity(IDS[0]))
         self.assertTrue(all(bots.identity(ident) in bots.PALETTE for ident in IDS))
         self.assertGreater(len({bots.identity(str(n)) for n in range(50)}), 4)
-        row = bots.browsable(home=self.home)[0]
+        row = bots.browsable()[0]
         line = bots.item_line(row, False, False, 80, 2000)
         self.assertIn("38;2;" + ";".join(map(str, bots.identity(row["id"]))) + "m" + "Deploy", line)
         renamed = dict(row, reuse_name="Other name", cwd=str(self.home))
         self.assertIn(";".join(map(str, bots.identity(row["id"]))), bots.item_line(renamed, False, False, 80, 2000))
 
     def test_activity_after_you_last_looked_is_unread_until_opened(self):
-        rows = bots.browsable(home=self.home)          # site updated at 1004, JOB at 1003
+        rows = bots.browsable()          # site updated at 1004, JOB at 1003
         live = self.live([{"id": IDS[1], "lastActivityAt": 1100_000, "lastViewedAt": 0},
                           {"id": IDS[0], "lastActivityAt": 1003_000, "lastViewedAt": 0}], rows)
         self.assertEqual([live.state(row) for row in rows], ["ready", "idle"])
@@ -183,7 +206,7 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(live.state(rows[0]), "idle")
 
     def test_without_grok_bot_a_pending_task_is_never_called_working(self):
-        rows = [dict(row, pending={"text": "x"}) for row in bots.browsable(home=self.home)]
+        rows = [dict(row, pending={"text": "x"}) for row in bots.browsable()]
         self.assertEqual({bots.OFFLINE.state(row) for row in rows}, {"pending"})
         failed = self.live(None, rows)          # an unreadable roster
         self.assertTrue(failed.failed and failed.done)
@@ -193,7 +216,7 @@ class GrokBotBotsTests(unittest.TestCase):
         self.assertEqual(view.shown(rows), [])
 
     def test_pick_searches_moves_and_continues(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["down", "\r"])):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[0])
         with patch("platform_runtime.Terminal", return_value=FakeTerminal(["l", "a", "n", "\r"])):
@@ -214,7 +237,7 @@ class GrokBotBotsTests(unittest.TestCase):
             self.assertEqual(bots.pick("", rows, out=io.StringIO())["id"], IDS[1])
 
     def test_search_keeps_recency_order(self):
-        rows = bots.browsable(home=self.home)
+        rows = bots.browsable()
         # "e" is a prefix of nothing but appears in both; the newer bot still comes first.
         self.assertEqual([bots.title(row) for row in bots.matches(rows, "e")], ["site", "JOB"])
 
