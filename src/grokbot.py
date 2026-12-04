@@ -508,7 +508,8 @@ class Conversation:
     def retitle(self, title):
         """Rename the bot to the title its latest reply gave. Naming is cosmetic: a failed
         rename never fails the turn, and a name the user gave in the app is kept."""
-        if not title or self.binding or self.session.get("starployment") or title == self.session.get("title"):
+        if (not title or self.binding or self.session.get("starployment") or self.session.get("named")
+                or title == self.session.get("title")):
             return
         self.session["title"] = title
         try:
@@ -1043,6 +1044,18 @@ def show_history(gateway, session, out=None):
     return log
 
 
+def keep_name(session):
+    """Take up a name given to this conversation in /bots, so the next save keeps it."""
+    if not session or not session.get("id"):
+        return
+    try:
+        stored = store.load(session["id"])
+    except Exception:       # deleted in /bots, or never saved
+        return
+    if stored.get("named"):
+        session.update(title=stored.get("title"), named=True)
+
+
 def resumed_line(session, width=None, color=None):
     """ "Resumed - <bot title>", centered in the pane."""
     from grokbot_ui import cell_width_of, fg, fit_cells
@@ -1533,6 +1546,7 @@ def main(argv=None):
                 elif verb in ("resume", "bots"):
                     if verb == "bots":
                         resumed = bots.pick(rest.strip(), gateway=gateway)
+                        keep_name(conversation.session)
                         if resumed is None:
                             prompt = ""     # back to the CLI, as it was
                             continue

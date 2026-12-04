@@ -506,15 +506,17 @@ class Gateway:
             before = int(min(seqs))
         return sorted(entries.values(), key=lambda row: row.get("seq") if isinstance(row.get("seq"), (int, float)) else 0)
 
-    def rename(self, ident, name):
+    def rename(self, ident, name, force=False):
         """Rename a bot as the desktop app does. A bot the user renamed in the app keeps
-        its name: only one still named by the CLI ("CLI · ...") is renamed. Returns
-        whether the name was changed."""
+        its name: only one still named by the CLI ("CLI · ...") is renamed, unless force
+        (the user renaming it from /bots). Returns whether the name was changed."""
         if ident in self.temporal_agents:
             self.account("UpdateGrokBotAgent", {"id": ident, "name": name, "partialUpdate": True})
             return True
         row = next((row for row in self.agents() if row["id"] == ident), None)
-        if row is None or not str(row.get("name") or "").startswith("CLI · ") or row.get("name") == name:
+        if row is None and force:
+            raise GrokError("Grok Bot no longer has this bot.")
+        if row is None or (not force and not str(row.get("name") or "").startswith("CLI · ")) or row.get("name") == name:
             return False
         profile = {"name": name, "description": str(row.get("description") or "")}
         profile.update({key: row[key] for key in ("title", "avatarShape", "avatarColor") if isinstance(row.get(key), str)})

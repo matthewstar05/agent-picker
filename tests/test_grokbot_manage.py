@@ -67,12 +67,12 @@ class ManageMenuTests(unittest.TestCase):
 
     def test_left_hides_the_bot_and_the_hidden_list_unhides_it(self):
         with patch.object(bots, "Live", side_effect=AssertionError):   # no gateway reads for hiding
-            self.assertIsNone(self.pick(["left", "down", "\r", "right"]))
+            self.assertIsNone(self.pick(["left", "down", "down", "\r", "right"]))
         self.assertEqual(bots.hidden_ids(), {IDS[0]})
         self.assertEqual(self.view_ids(), [IDS[1]])
         self.assertEqual(self.view_ids(show_hidden=True), [IDS[0]])
         # ← Show hidden bots, then ← Unhide on the one hidden bot.
-        self.assertIsNone(self.pick(["left", "down", "down", "\r", "left", "\r", "right"]))
+        self.assertIsNone(self.pick(["left", "down", "down", "down", "\r", "left", "\r", "right"]))
         self.assertEqual(bots.hidden_ids(), set())
         self.assertEqual(self.view_ids(), IDS)
 
@@ -82,9 +82,9 @@ class ManageMenuTests(unittest.TestCase):
         named.mkdir()
         sessions.write_json(named / "binding.json", IDS[0])
         # Enter on Delete only asks; Esc cancels.
-        self.pick(["left", "\r", "esc", "right"], fake)
+        self.pick(["left", "down", "\r", "esc", "right"], fake)
         self.assertEqual(fake.deleted, [])
-        self.pick(["left", "\r", "\r", "right"], fake)
+        self.pick(["left", "down", "\r", "\r", "right"], fake)
         self.assertEqual(fake.deleted, [IDS[0]])
         self.assertEqual([row["id"] for row in sessions.sessions()], [IDS[1]])
         self.assertEqual([row["id"] for row in self.rows], [IDS[1]])
@@ -92,9 +92,70 @@ class ManageMenuTests(unittest.TestCase):
 
     def test_a_refused_delete_keeps_the_bot_and_says_so(self):
         view = bots.View()
-        notice = bots.act(view, self.rows, self.rows[0], "delete", FakeGateway(fail=True))
-        self.assertTrue(notice.startswith("Not deleted: "))
+        first = self.rows[0]
+        notice = bots.act(view, self.rows, first, "delete", FakeGateway(fail=True))
+        self.assertTrue(notice.startswith("Deleting: "))
+        self.assertNotIn(first, self.rows)          # gone from the list while Grok Bot is asked
+        self.assertTrue(bots.settle(view, wait=5))
+        self.assertTrue(view.notice.startswith("Not deleted: Phone call setup: "), view.notice)
+        self.assertEqual(self.rows[0], first)       # back where it was
         self.assertEqual(len(sessions.sessions()), 2)
+
+    def test_delete_does_not_hold_up_the_picker(self):
+        import threading
+        release = threading.Event()
+
+        class Slow(FakeGateway):
+            def delete(self, ident):
+                release.wait(5)
+                super().delete(ident)
+        fake, view = Slow(), bots.View()
+        bots.act(view, self.rows, self.rows[0], "delete", fake)
+        self.assertEqual(([row["id"] for row in self.rows], fake.deleted), ([IDS[1]], []))
+        self.assertFalse(bots.settle(view))         # still under way: nothing to report yet
+        release.set()
+        self.assertTrue(bots.settle(view, wait=5))
+        self.assertEqual((view.notice, fake.deleted), ("Deleted: Phone call setup", [IDS[0]]))
+        self.assertEqual([row["id"] for row in sessions.sessions()], [IDS[1]])
+
+    def test_rename_names_the_bot_here_and_in_grok_bot(self):
+        class Renaming(FakeGateway):
+            renamed = []
+
+            def rename(self, ident, name, force=False):
+                self.renamed.append((ident, name, force))
+                return True
+        fake = Renaming()
+        before = sessions.load(IDS[0])["updated"]
+        # ← Rename starts from the current name: clear it, type a new one, Enter.
+        self.pick(["left", "\r", "\x15", *"Taxes", "\x7f", *"s 2026", "\r", "right"], fake)
+        self.assertEqual(fake.renamed, [(IDS[0], "CLI · Taxes 2026", True)])
+        stored = sessions.load(IDS[0])
+        self.assertEqual((stored["title"], stored["named"]), ("Taxes 2026", True))
+        self.assertEqual(stored["updated"], before)             # renaming does not make it newest
+        self.assertEqual(bots.subject(stored), "Taxes 2026")
+        # Esc cancels, and an empty name changes nothing.
+        self.pick(["left", "\r", "x", "esc", "right"], fake)
+        self.pick(["left", "\r", "\x15", "\r", "right"], fake)
+        self.assertEqual(len(fake.renamed), 1)
+        self.assertEqual(sessions.load(IDS[0])["title"], "Taxes 2026")
+
+    def test_rename_shows_the_typed_name(self):
+        view = bots.View()
+        view.menu = {"index": 0, "confirm": False, "rename": "Phone calls"}
+        text = "\n".join(bots.render(self.rows, view, 40, 20, now=0, color=False))
+        self.assertIn("New name: Phone calls", text)
+        self.assertIn("enter save", text)
+
+    def test_a_rename_grok_bot_refuses_is_still_kept_here(self):
+        class Failing(FakeGateway):
+            def rename(self, ident, name, force=False):
+                raise gateway.GrokError("offline")
+        view = bots.View()
+        bots.rename(view, self.rows[0], "Offline name", Failing())
+        bots.settle(view, wait=5)
+        self.assertEqual(view.notice, "Renamed here, not in Grok Bot: offline")
+        self.assertEqual(sessions.load(IDS[0])["title"], "Offline name")
 
     def test_menu_replaces_the_details_and_fits_the_width(self):
         view = bots.View()

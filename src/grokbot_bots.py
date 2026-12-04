@@ -28,6 +28,7 @@ PALETTE = ((240, 170, 120), (190, 160, 240), (235, 140, 170), (160, 220, 140),
            (130, 190, 240), (230, 210, 130), (120, 210, 200), (225, 150, 225))
 UNREAD_SLACK = 5    # seconds: the CLI saves a turn just after Grok Bot logs its last activity
 BAR, BAR_TEXT = (240, 130, 175), (30, 18, 26)          # the selection bar and the active tab
+NAME_PREFIX = "CLI · "   # how Grok Bot's sidebar marks bots the CLI made, as grokbot.NAME_PREFIX
 
 
 def title(row):
@@ -273,8 +274,9 @@ class View:
         self.query, self.searching, self.tab, self.grouped, self.live = query, False, 0, False, live
         self.hidden = set(hidden or ())   # ids hidden with ← Hide
         self.show_hidden = False          # list the hidden bots instead of the others
-        self.menu = None                  # the ← menu: {"index": n, "confirm": bool}
+        self.menu = None                  # the ← menu: {"index": n, "confirm": bool, "rename": text}
         self.notice = ""                  # what the last menu action did
+        self.jobs = []                    # deletes and renames still talking to Grok Bot
         self.folder = None      # None: all folders
         self.by_name = False    # s: sort by title A to Z instead of newest first
         self.index = self.top = 0
@@ -368,7 +370,7 @@ def tabs(rows, view, width, color=True):
 def keys_lines(view, width, color=True):
     """The key hints, wrapped onto a second line in a narrow pane rather than cut."""
     pairs = ([("esc", "done"), ("↑/↓", "move"), ("enter", "open")] if view.searching else
-             [("→", "back to CLI"), ("←", "delete or hide"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"),
+             [("→", "back to CLI"), ("←", "manage"), ("↑/↓", "move"), ("enter", "open"), ("tab", "filter"),
               ("/", "search"),
               ("f", "folder"), ("g", "group"), ("s", "sort"), ("n", "new")])
     lines, line, used = [], "", 0
@@ -386,9 +388,9 @@ def keys_lines(view, width, color=True):
 def menu_items(view, row):
     """The ← menu for the selected bot: (action, label) pairs."""
     if view.show_hidden:
-        items = [("unhide", "Unhide"), ("delete", "Delete (also in Grok Bot)")] if row else []
+        items = [("unhide", "Unhide"), ("rename", "Rename"), ("delete", "Delete (also in Grok Bot)")] if row else []
         return items + [("visible", "Back to visible bots")]
-    items = [("delete", "Delete (also in Grok Bot)"), ("hide", "Hide")] if row else []
+    items = [("rename", "Rename"), ("delete", "Delete (also in Grok Bot)"), ("hide", "Hide")] if row else []
     return items + [("hidden", f"Show hidden bots ({len(view.hidden)})")]
 
 
@@ -396,6 +398,15 @@ def menu_lines(view, row, width, color=True):
     """The ← menu, in place of the selected bot's details."""
     name = subject(row, view.live) if row else "No bot selected"
     lines = [paint(fit("Manage: " + name, width), INK, True, color=color)]
+    if view.menu.get("rename") is not None:
+        text = view.menu["rename"]
+        room = max(1, width - cells("New name: ") - 1)
+        shown = text[-room:] if cells(text) > room else text     # keep the end, where typing happens
+        lines += [paint("New name: ", DIM, color=color) + paint(shown, INK, True, color=color)
+                  + paint("▏", PINK, color=color),
+                  "", paint("enter", INK, True, color=color) + paint(" save   ", DIM, color=color)
+                  + paint("esc", INK, True, color=color) + paint(" cancel", DIM, color=color)]
+        return lines
     if view.menu.get("confirm"):
         lines += [paint(fit("Delete this bot here and in the Grok Bot app? This cannot be undone.", width), PINK, color=color),
                   "", paint("enter", INK, True, color=color) + paint(" delete   ", DIM, color=color)
@@ -426,22 +437,89 @@ def act(view, rows, row, action, gateway=None):
         view.index = view.top = 0
         return ""
     if action == "delete":
-        name = subject(row, view.live)
-        try:
-            if gateway is None:
-                from grokbot_gateway import Gateway
-                gateway = Gateway()
-            if row.get("harness") == "temporal":
-                gateway.temporal_agents.add(row["id"])
-            gateway.delete(row["id"])
-        except Exception as exc:     # the network, a signed-out account, a refusal
-            return "Not deleted: " + CONTROL.sub(" ", str(exc))
-        store.remove(row["id"])
-        if row["id"] in view.hidden:
-            view.hidden = set_hidden(row["id"], False)
-        rows[:] = [other for other in rows if other["id"] != row["id"]]
-        return "Deleted: " + name
+        # The bot leaves the list at once and Grok Bot is asked in the background, so
+        # the picker never stalls on the network; a refusal puts the bot back.
+        name, at = subject(row, view.live), rows.index(row)
+        rows.remove(row)
+
+        def finish(ok, error):
+            if not ok:            # the network, a signed-out account, a refusal
+                rows.insert(min(at, len(rows)), row)
+                return "Not deleted: " + name + ": " + CONTROL.sub(" ", str(error))
+            store.remove(row["id"])
+            if row["id"] in view.hidden:
+                view.hidden = set_hidden(row["id"], False)
+            return "Deleted: " + name
+
+        background(view, lambda: connected(gateway, row).delete(row["id"]), finish)
+        return "Deleting: " + name + "…"
     return ""
+
+
+def connected(gateway, row):
+    if gateway is None:
+        from grokbot_gateway import Gateway
+        gateway = Gateway()
+    if row.get("harness") == "temporal":
+        gateway.temporal_agents.add(row["id"])
+    return gateway
+
+
+def rename(view, row, text, gateway=None):
+    """Give a bot a name of the user's own, here at once and in Grok Bot in the
+    background. A named bot keeps it: the CLI stops naming it after its replies."""
+    name = " ".join(CONTROL.sub(" ", text).split())
+    if not name:
+        return "Not renamed: the name is empty."
+    row["title"], row["named"] = name, True
+    try:
+        # Written straight to the file: saving would mark the bot as just updated.
+        stored = store.load(row["id"])
+        stored.update(title=name, named=True)
+        store.write_json(store.directory() / (row["id"] + ".json"), stored)
+    except Exception:
+        pass
+    app_name = NAME_PREFIX + name
+    if row["id"] in view.live.roster:
+        view.live.roster[row["id"]] = {**view.live.roster[row["id"]], "name": app_name}
+
+    def finish(ok, error):
+        return ("Renamed: " + name) if ok else \
+            "Renamed here, not in Grok Bot: " + CONTROL.sub(" ", str(error))
+
+    background(view, lambda: connected(gateway, row).rename(row["id"], app_name, force=True), finish)
+    return "Renaming: " + name + "…"
+
+
+def background(view, work, finish):
+    """Run work on a thread; settle() hands its outcome to finish on the picker's own thread."""
+    job = {"done": False, "finish": finish}
+
+    def run():
+        try:
+            work()
+            job["outcome"] = (True, None)
+        except Exception as exc:
+            job["outcome"] = (False, exc)
+        job["done"] = True
+
+    job["thread"] = threading.Thread(target=run, daemon=True)
+    view.jobs.append(job)
+    job["thread"].start()
+
+
+def settle(view, wait=None):
+    """Finish the jobs that are done (all of them, waiting up to wait seconds, when given).
+    Returns whether any finished."""
+    if wait is not None:
+        deadline = time.monotonic() + wait
+        for job in view.jobs:
+            job["thread"].join(max(0, deadline - time.monotonic()))
+    done = [job for job in view.jobs if job["done"]]
+    for job in done:
+        view.jobs.remove(job)
+        view.notice = job["finish"](*job["outcome"])
+    return bool(done)
 
 
 def render(rows, view, width, height, now=None, color=True):
@@ -513,8 +591,11 @@ def pick(query="", rows=None, out=None, gateway=None):
         with terminal:
             drawn = None
             while True:
+                if settle(view):
+                    drawn = None
+                    view.index = max(0, min(view.index, len(view.shown(rows)) - 1))
                 size = shutil.get_terminal_size((100, 30))
-                if drawn != size or not view.live.done:
+                if drawn != size or not view.live.done or view.jobs:
                     width, height = drawn = size
                     lines = render(rows, view, width - 1, height)
                     out.write("\x1b[H" + "\r\n".join(line + "\x1b[K" for line in lines) + "\x1b[J")
@@ -524,7 +605,7 @@ def pick(query="", rows=None, out=None, gateway=None):
                 # Wait briefly for a key, so a resize or zoom redraws at once and Grok Bot's
                 # statuses show as they arrive, instead of only after the next key.
                 wait = getattr(terminal, "wait", None)
-                if wait and not wait(0.15 if not view.live.done else 0.1):
+                if wait and not wait(0.15 if not view.live.done or view.jobs else 0.1):
                     continue
                 drawn = None          # a key: draw its result
                 key = terminal.read_key()
@@ -532,6 +613,22 @@ def pick(query="", rows=None, out=None, gateway=None):
                 selected = items[view.index] if items else None
                 if view.menu is not None:
                     actions = menu_items(view, selected)
+                    if view.menu.get("rename") is not None:
+                        text = view.menu["rename"]
+                        if key in ("\r", "\n"):
+                            view.menu = None
+                            view.notice = rename(view, selected, text, gateway)
+                        elif key in ("esc", "\x03", "\x04"):
+                            view.menu = None
+                        elif key in ("\x7f", "\x08"):
+                            view.menu["rename"] = text[:-1]
+                        elif key == "\x15":
+                            view.menu["rename"] = ""
+                        elif key.startswith("paste:"):
+                            view.menu["rename"] = text + " ".join(key[6:].split())
+                        elif len(key) == 1 and key.isprintable():
+                            view.menu["rename"] = text + key
+                        continue
                     if view.menu.get("confirm"):
                         if key in ("\r", "\n"):
                             view.notice = act(view, rows, selected, "delete", gateway)
@@ -545,6 +642,8 @@ def pick(query="", rows=None, out=None, gateway=None):
                         action = actions[view.menu["index"]][0]
                         if action == "delete":
                             view.menu["confirm"] = True
+                        elif action == "rename":
+                            view.menu["rename"] = subject(selected, view.live)
                         else:
                             view.menu = None
                             view.notice = act(view, rows, selected, action, gateway)
@@ -604,6 +703,9 @@ def pick(query="", rows=None, out=None, gateway=None):
     finally:
         out.write("\x1b[?25h\x1b[?1049l")
         out.flush()
+        # A delete or rename still under way finishes before the CLI moves on,
+        # so leaving right after one neither drops it nor races the bot's file.
+        settle(view, wait=30)
 
 
 def listing(rows, now=None):

@@ -93,6 +93,25 @@ class TitleTests(unittest.TestCase):
         self.turn("Now forward it to my cell", sessions.load(BOT))
         self.assertEqual(self.gateway.renamed[-1], (BOT, "CLI · Phone call forwarding"))
 
+    def test_a_bot_named_in_bots_keeps_its_name_after_replies(self):
+        self.turn("Can you set up a phone number for my business calls")
+        saved = sessions.load(BOT)
+        saved.update(title="My phone line", named=True)
+        sessions.save(saved)
+        self.gateway.title = "Phone call forwarding"
+        self.turn("Now forward it to my cell", saved)
+        self.assertEqual(len(self.gateway.renamed), 1)              # only the first, automatic name
+        self.assertEqual(sessions.load(BOT)["title"], "My phone line")
+
+    def test_a_name_given_in_bots_reaches_the_open_conversation(self):
+        sessions.save({"id": BOT, "cwd": str(self.root), "title": "Old", "named": True})
+        live = {"id": BOT, "title": "Auto title"}
+        cli.keep_name(live)
+        self.assertEqual((live["title"], live["named"]), ("Old", True))
+        unnamed = {"id": "33333333-3333-4333-8333-333333333333", "title": "Auto"}
+        cli.keep_name(unnamed)                                      # never saved: left as it is
+        self.assertEqual(unnamed, {"id": "33333333-3333-4333-8333-333333333333", "title": "Auto"})
+
     def test_a_failed_rename_never_fails_the_turn(self):
         def broken(ident, name):
             raise gateway.GrokError("nope")
@@ -167,6 +186,10 @@ class GatewayTitleTests(unittest.TestCase):
                                                      "editedFields": ["name"]}))
         self.assertFalse(g.rename("b", "CLI · Phone call setup"))
         self.assertNotEqual(calls[-1][0], "updateAgent")
+        self.assertTrue(g.rename("b", "CLI · Mine", force=True))      # the user renaming it from /bots
+        self.assertEqual(calls[-1][1]["profile"]["name"], "CLI · Mine")
+        with self.assertRaises(gateway.GrokError):
+            g.rename("gone", "CLI · Mine", force=True)
         g.temporal_agents.add("t1")
         g.rename("t1", "CLI · Phone call setup")
         self.assertEqual(calls[-1], ("UpdateGrokBotAgent", {"id": "t1", "name": "CLI · Phone call setup", "partialUpdate": True}))
