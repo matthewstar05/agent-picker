@@ -145,6 +145,7 @@ class ManageMenuTests(unittest.TestCase):
         view.menu = {"index": 0, "confirm": False, "rename": "Phone calls"}
         text = "\n".join(bots.render(self.rows, view, 40, 20, now=0, color=False))
         self.assertIn("New name: Phone calls", text)
+        self.assertIn("ctrl+u clear", text)
         self.assertIn("enter save", text)
 
     def test_a_rename_grok_bot_refuses_is_still_kept_here(self):

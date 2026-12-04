@@ -405,6 +405,7 @@ def menu_lines(view, row, width, color=True):
         lines += [paint("New name: ", DIM, color=color) + paint(shown, INK, True, color=color)
                   + paint("▏", PINK, color=color),
                   "", paint("enter", INK, True, color=color) + paint(" save   ", DIM, color=color)
+                  + paint("ctrl+u", INK, True, color=color) + paint(" clear   ", DIM, color=color)
                   + paint("esc", INK, True, color=color) + paint(" cancel", DIM, color=color)]
         return lines
     if view.menu.get("confirm"):
