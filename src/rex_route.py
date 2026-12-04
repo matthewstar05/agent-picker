@@ -144,6 +144,9 @@ class Panes:
 
     def __init__(self, rex, session, blocks, sleep=time.sleep):
         self.rex, self.session, self.blocks, self.sleep = rex, session, list(blocks), sleep
+        # --assign-panel names one panel on purpose, so its agent's background
+        # tasks, such as a dev server it started, stop with it instead of keeping it.
+        self.assigning = False
 
     def __call__(self, *args):
         if args[:2] != ("pane", "send-text"):
@@ -180,10 +183,14 @@ class Panes:
         """working, blocked or idle. Most agents report it to Rex; for one that
         does not, its screen must match no working or approval rule and hold still."""
         import usage_panel
-        records = [r.get("state") for r in self.call(block, "program_status").get("records") or []]
-        for state in ("blocked", "working"):
-            if state in records:
-                return state
+        found = self.call(block, "program_status").get("records") or []
+        records = [r.get("state") for r in found]
+        if "blocked" in records:
+            return "blocked"
+        # A record with an id is one of the agent's background tasks; the agent's own has none.
+        own = [r.get("state") for r in found if not r.get("id")]
+        if "working" in (own if self.assigning and own else records):
+            return "working"
         if records and name not in usage_panel.SCREEN_WORKING:
             return "idle"
         screen = self.capture(block)
@@ -314,6 +321,7 @@ def assign_main(rex, argv, cwd):
         print("rexai: assigning a panel needs rexai's five agent panes in this tab", file=sys.stderr)
         return 3
     role = f"panel {argv[0]}"
+    panes.assigning = True
     if not route(panes, cwd, {role: recorded[role]}):
         print(f"rexai: {role} was not moved; it may be working, blocked, or unsafe to restart", file=sys.stderr)
         return 1

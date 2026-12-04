@@ -31,7 +31,7 @@ class FakeRex:
     """A tab of blocks; groups holds what runs in each one that is not at its shell."""
 
     def __init__(self):
-        self.groups, self.status, self.typed, self.screens = {}, {}, {}, {}
+        self.groups, self.status, self.typed, self.screens, self.background = {}, {}, {}, {}, {}
         self.cwd = "/old"
         self.labels = {"block:usage": "usage"}
         self.blocks = list(RECTS)
@@ -78,7 +78,7 @@ class FakeRex:
         block, method = args[5], args[6]
         if method == "program_status":
             state = self.status.get(block)
-            return {"records": [{"state": state}] if state else []}
+            return {"records": ([{"state": state}] if state else []) + self.background.get(block, [])}
         if method == "process":
             login = {"pid": 1, "name": "login"}
             rows = self.groups.get(block)
@@ -162,6 +162,27 @@ class RexRouteTests(unittest.TestCase):
         self.main("--refresh")
         self.assertNotIn("block:picker", self.stopped)
         self.assertNotIn("block:picker", self.rex.typed)
+
+    def test_an_assigned_agent_with_a_running_background_task_still_moves(self):
+        # Claude Code reports a background shell, such as a dev server, as its own working record.
+        self.rex.run("block:picker", 400, "claude", "Claude")
+        self.rex.status["block:picker"] = "idle"
+        self.rex.background["block:picker"] = [{"id": "bqq48lbqh", "state": "working"}]
+        self.main("--refresh")
+        self.assertNotIn("block:picker", self.stopped)
+        self.assertEqual(self.main("--assign-panel", "4"), 0)
+        self.assertEqual(self.stopped[-1:], ["block:picker"])
+        self.assertIn("panel 4 restarted", self.out)
+
+    def test_an_assigned_agent_that_is_itself_working_or_blocked_is_kept(self):
+        self.rex.background["block:claude"] = [{"id": "task", "state": "working"}]
+        for state in ("working", "blocked"):
+            self.rex.status["block:claude"] = state
+            self.assertEqual(self.main("--assign-panel", "3"), 1)
+        self.rex.status["block:claude"] = "idle"
+        self.rex.background["block:claude"] = [{"id": "task", "state": "blocked"}]
+        self.assertEqual(self.main("--assign-panel", "3"), 1)
+        self.assertEqual(self.stopped, [])
 
     def test_an_idle_shell_panel_gets_the_selector(self):
         self.rex.stop(None, ["block:agy"])
