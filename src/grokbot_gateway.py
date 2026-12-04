@@ -43,6 +43,7 @@ class GrokError(RuntimeError):
 # restarting sandbox pod's 417/5xx is retried instead of ending the turn.
 READS = ("listAgents", "getAgentTranscriptTail", "getAgentThread")
 RETRY_DELAYS = (1, 2, 4)
+DELETE_RETRIES = (1, 2, 4)   # seconds between asks when the box refuses a delete
 # The gateway's answer while the sandbox pod sleeps (the desktop app's pod_hibernated).
 HIBERNATED = 417
 
@@ -529,12 +530,18 @@ class Gateway:
                 if exc.status != 404:
                     raise
             return
-        data = self.call("deleteAgents", {"ids": [ident]})
-        data = data if isinstance(data, dict) else {}
-        if ident in (data.get("refusedAgentIds") or []):
-            raise GrokError("Grok Bot refused to delete this bot.", "rejected")
-        if ident in (data.get("failedAgentIds") or []):
-            raise GrokError("Grok Bot could not delete this bot. Try again.")
+        # The box turns a delete away now and then and takes it when asked again, which
+        # is what the app tells you to do ("Try deleting it again"), so ask a few times.
+        for delay in (*DELETE_RETRIES, None):
+            data = self.call("deleteAgents", {"ids": [ident]})
+            data = data if isinstance(data, dict) else {}
+            if ident in (data.get("failedAgentIds") or []):
+                raise GrokError("Grok Bot could not delete this bot. Try again.")
+            if ident not in (data.get("refusedAgentIds") or []):
+                return
+            if delay is not None:
+                self.sleep(delay)
+        raise GrokError("Grok Bot refused to delete this bot several times. Try again in a minute.", "rejected")
 
     def thread(self, ident, root):
         return self.call("getAgentThread", {"id": ident, "rootId": root})

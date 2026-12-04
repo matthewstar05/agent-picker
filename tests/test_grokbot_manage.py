@@ -121,13 +121,30 @@ class GatewayDeleteTests(unittest.TestCase):
                 return {"refusedAgentIds": ["refused"]}
             return {}
         g = gateway.Gateway(token="account", request=request)
+        g.sleep = lambda seconds: None
         g.delete("a")
         self.assertEqual(calls[-1], ("deleteAgents", {"ids": ["a"]}))
         with self.assertRaises(gateway.GrokError):
             g.delete("refused")
+        self.assertEqual(sum(1 for call in calls if call == ("deleteAgents", {"ids": ["refused"]})),
+                         len(gateway.DELETE_RETRIES) + 1)
         g.temporal_agents.add("t")
         g.delete("t")
         self.assertEqual(calls[-1], ("DeleteGrokBotAgent", {"id": "t"}))
+
+
+class GatewayDeleteRetryTests(unittest.TestCase):
+    def test_a_refused_delete_is_asked_again_until_the_box_takes_it(self):
+        answers, waits = [{"refusedAgentIds": ["b"]}, {"refusedAgentIds": ["b"]}, {"transcript": []}], []
+
+        def request(url, body, headers):
+            if url.endswith("/EnsureSandBox"):
+                return {"gatewayUrl": "https://box.cursor.sh", "gatewayToken": "t"}
+            return answers.pop(0)
+        g = gateway.Gateway(token="account", request=request)
+        g.sleep = waits.append
+        g.delete("b")
+        self.assertEqual((answers, waits), ([], [1, 2]))
 
 
 class ScreenTests(unittest.TestCase):
