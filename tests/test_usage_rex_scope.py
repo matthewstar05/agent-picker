@@ -8,6 +8,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import usage_panel
 
 
+KIRO_WORKFLOW_MONITOR = (
+    " WORKFLOW(S)                                                    ● MOUSE ON\n"
+    " │ ▶ goal - running │ 0/1 │ 1h 8m 43s │ Tab agent monitor\n"
+    " ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+    " Steps                   │ Output\n"
+    "   └── ◐ [repeat]...     │\n"
+    " ❯   └── ◐ ↻1/5 work     │ WORKFLOW OUTPUT [work] j/k scroll · ^d/^u page\n"
+    " s steer · p pause · ctrl+x stop · ↑↓ nodes · ←→ workflows · l stack · m\n"
+    "  mouse:on · [ ] resize · tab agent monitor · esc back\n"
+)
+
+
 def tab(*blocks):
     return {"layers": [{"blocks": [{"block_id": b} for b in blocks]}]}
 
@@ -70,6 +82,40 @@ class RexScreenWorkingTests(unittest.TestCase):
         self.assertTrue(usage_panel.kiro_screen_working("Kiro is working · type to steer\n"))
         self.assertTrue(usage_panel.kiro_screen_working("", "◐ kiro: thinking"))
         self.assertFalse(usage_panel.kiro_screen_working("> \n", "kiro"))
+
+    def test_kiro_workflow_monitor_takes_over_from_chat_status(self):
+        status = {"records": [{"state": "done", "app": "kiro-cli"}]}
+        with mock.patch.object(usage_panel, "rex_json", side_effect=lambda *args: status
+                               if args[-1] == "program_status" else {"title": ""}), \
+                mock.patch.object(usage_panel, "rex_text", return_value=KIRO_WORKFLOW_MONITOR):
+            self.assertTrue(usage_panel.rex_working("s", "b", {"Kiro": 1}))
+
+        for state in ("paused", "completed", "failed", "aborted"):
+            with self.subTest(state=state):
+                self.assertFalse(usage_panel.kiro_screen_working(KIRO_WORKFLOW_MONITOR.replace(
+                    "goal - running", f"goal - {state}")))
+        self.assertFalse(usage_panel.kiro_screen_working("WORKFLOW(S)\nNo active workflows. Esc to return."))
+        self.assertFalse(usage_panel.kiro_screen_working("│ ▶ goal - running │ 0/1"))
+
+    def test_kiro_monitor_counts_running_workflow_on_another_tab(self):
+        screen = KIRO_WORKFLOW_MONITOR.replace(" │ ▶ goal - running",
+                                               " 1:⏸ goal 0/1  2:▶ other 0/2\n │ ⏸ goal - paused")
+        self.assertTrue(usage_panel.kiro_screen_working(screen))
+        self.assertFalse(usage_panel.kiro_screen_working(screen.replace("2:▶", "2:✓")))
+
+    def test_kiro_workflows_in_chat_activity_tray(self):
+        for summary in ("● 1 workflow running · steps 0/1 · ctrl+x expand",
+                        "* 2 workflows running, 1 paused . steps 1/3",
+                        "● 1 running · ctrl+x"):
+            with self.subTest(summary=summary):
+                self.assertTrue(usage_panel.kiro_screen_working(summary + "\n› Ask a question\n"))
+        expanded = ("  activity · ctrl+x collapse\n  workflows (1)\n"
+                    "  └── ▶ goal · running · steps 0/1\n  ctrl+g monitor · /workflow list")
+        self.assertTrue(usage_panel.kiro_screen_working(expanded))
+        self.assertFalse(usage_panel.kiro_screen_working(expanded.replace("running", "paused")))
+        self.assertFalse(usage_panel.kiro_screen_working("● 1 workflow paused · steps 0/1"))
+        self.assertFalse(usage_panel.kiro_screen_working("● 1 workflow · steps 0/1"))
+        self.assertFalse(usage_panel.kiro_screen_working(KIRO_WORKFLOW_MONITOR + "\nRun this command?\n"))
 
     def test_screen_is_read_only_without_a_working_status(self):
         calls = []

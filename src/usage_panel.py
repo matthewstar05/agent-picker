@@ -472,6 +472,12 @@ BLOCKED_HINTS = ("write to this file?", "run this command?", "(y) (enter)", "ski
 SPINNER_WORKING = re.compile(r"^\s*(⬡|⬢|[\u2800-\u28ff]+)\s+[^\W\d_]\w*ing\b")
 BACKGROUND_WORKING = re.compile(r"\b[1-9][0-9]*\s+background\s+tasks?\b")
 KIRO_TITLE = re.compile(r"(?i)^[◐◓◑◒/|\\-]\s+kiro:")
+KIRO_WORKFLOW_HEADER = re.compile(r"^workflow\(s\)(?:\s|$)")
+KIRO_WORKFLOW_STATUS = re.compile(r"^[│|]\s+.+? - running\s*[│|]")
+KIRO_WORKFLOW_TAB = re.compile(r"(?:^|\s)[1-9]:[▶>]\s+")
+KIRO_WORKFLOW_SUMMARY = re.compile(r"^[●*]\s+[1-9]\d*(?: workflows?)? running(?:\s*[,·.]|$)")
+KIRO_WORKFLOW_LIST = re.compile(r"^workflows \([1-9]\d*\)$")
+KIRO_WORKFLOW_ROW = re.compile(r"^(?:[├└]──|\+--) .+ [·.] running [·.] steps \d+/\d+")
 
 
 def cursor_screen_working(screen, title=""):
@@ -483,9 +489,29 @@ def cursor_screen_working(screen, title=""):
 
 
 def kiro_screen_working(screen, title=""):
-    if any(hint in line for line in bottom(screen, 12) for hint in BLOCKED_HINTS):
+    lines = bottom(screen, 32)
+    if any(hint in line for line in lines[-12:] for hint in BLOCKED_HINTS):
         return False
-    return bool(KIRO_TITLE.search(title or "")) or any("kiro is working" in line for line in bottom(screen, 4))
+    if KIRO_TITLE.search(title or "") or any("kiro is working" in line for line in lines[-4:]):
+        return True
+
+    # The full-screen Workflow Monitor replaces the chat prompt and its busy footer.
+    top = [line.strip().lower() for line in screen.lstrip().split("\n", 3)[:3]]
+    if top and KIRO_WORKFLOW_HEADER.match(top[0]):
+        return any(KIRO_WORKFLOW_STATUS.match(line) or KIRO_WORKFLOW_TAB.search(line) for line in top[1:])
+
+    # In chat, background workflows appear in the collapsed or expanded activity tray.
+    if any(KIRO_WORKFLOW_SUMMARY.match(line.strip()) for line in lines[-12:]):
+        return True
+    for i, line in enumerate(lines):
+        if i and KIRO_WORKFLOW_LIST.fullmatch(line.strip()) and "ctrl+x collapse" in lines[i - 1]:
+            for row in lines[i + 1:]:
+                row = row.strip()
+                if not row.startswith(("├──", "└──", "+--")):
+                    break
+                if KIRO_WORKFLOW_ROW.match(row):
+                    return True
+    return False
 
 
 SCREEN_WORKING = {"Cursor": cursor_screen_working, "Kiro": kiro_screen_working}
