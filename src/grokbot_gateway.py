@@ -467,12 +467,12 @@ class Gateway:
             return None
         return enum(data.get("status") if isinstance(data, dict) else None, "GROK_BOT_SEND_STATUS_", SEND_STATUS)
 
-    def transcript(self, ident):
+    def transcript(self, ident, limit=TRANSCRIPT_TAIL):
         if ident in self.temporal_agents:
-            data = self.account_read("ListGrokBotTranscriptEntries", {"agentId": ident, "limit": TRANSCRIPT_TAIL})
+            data = self.account_read("ListGrokBotTranscriptEntries", {"agentId": ident, "limit": limit})
             rows = data.get("entries", []) if isinstance(data, dict) else None
             return temporal_transcript(rows)
-        data = self.call("getAgentTranscriptTail", {"id": ident, "limit": TRANSCRIPT_TAIL})
+        data = self.call("getAgentTranscriptTail", {"id": ident, "limit": limit})
         rows = data.get("entries", []) if isinstance(data, dict) else []
         if not isinstance(rows, list) or not all(isinstance(e, dict) for e in rows):
             raise GrokError("Invalid Grok Bot transcript.")

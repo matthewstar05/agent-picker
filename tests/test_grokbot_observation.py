@@ -6,7 +6,7 @@ import sys
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_grokbot as fixtures
@@ -97,6 +97,55 @@ class ObservationTests(unittest.TestCase):
                 self.assertRaises(KeyboardInterrupt):
             c.turn()
         self.assertIsNotNone(sessions.load(BOT)["pending"])
+
+    def test_idle_poll_displays_delayed_callback_once_without_sending(self):
+        c = self.conversation()
+        with contextlib.redirect_stdout(io.StringIO()):
+            c.turn("Start background work")
+        cursor = (BOT, "answer")
+        self.assertEqual(c.reply_cursor, cursor)
+        self.assertEqual(sessions.load(BOT)["reply_anchor"], "answer")
+
+        watcher = cli.IdleReplies(self.gateway)
+        with patch.object(self.gateway, "transcript", side_effect=lambda _bot, limit: list(self.gateway.entries)) as read, \
+                patch.object(cli.threading, "Thread",
+                             side_effect=lambda target, args, daemon: Mock(start=lambda: target(*args))), \
+                patch.object(cli.time, "monotonic", return_value=0) as clock:
+            self.assertEqual(watcher.poll(cursor), (cursor, []))
+            self.assertEqual(watcher.poll(cursor), (cursor, []))
+            self.gateway.entries += [
+                {"id": "card", "kind": "send-message", "message": {"type": "phone-call"}},
+                {"id": "callback", "requestId": "background", "kind": "send-message",
+                 "message": {"type": "text", "content": "Background result.\n<!-- grokbot-title: Test -->"}},
+            ]
+            clock.return_value = 3
+            self.assertEqual(watcher.poll(cursor), (cursor, []))
+            cursor, replies = watcher.poll(cursor)
+            self.assertEqual((cursor, replies), ((BOT, "callback"), ["Background result."]))
+            clock.return_value = 6
+            watcher.poll(cursor)
+            self.assertEqual(watcher.poll(cursor), (cursor, []))
+            self.assertEqual(read.call_count, 3)
+        self.assertEqual(len(self.gateway.sent), 1)
+        self.assertFalse(self.gateway.stopped)
+        self.assertEqual(self.gateway.approved, [])
+
+    def test_idle_poll_rejects_stale_reads_and_new_user_turns(self):
+        entries = [
+            {"id": "answer", "kind": "send-message", "text": "Earlier result."},
+            {"id": "callback", "kind": "send-message", "text": "Late result."},
+            {"id": "prompt", "role": "user", "text": "Another prompt"},
+            {"id": "other", "kind": "send-message", "text": "Another reply."},
+        ]
+        watcher = cli.IdleReplies(self.gateway)
+        cursor = (BOT, "answer")
+        self.assertEqual(watcher.follow(cursor, entries), (None, ["Late result."]))
+        self.assertEqual(watcher.follow(cursor, entries[1:]), (cursor, []))
+        pending = Mock()
+        pending.get_nowait.return_value = entries
+        watcher.inflight = (cursor, pending)
+        new_cursor = ("different-bot", "answer")
+        self.assertEqual(watcher.poll(new_cursor), (new_cursor, []))
 
 
 if __name__ == "__main__":

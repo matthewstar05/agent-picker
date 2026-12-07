@@ -7,6 +7,7 @@ import json
 import math
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import re
 import select
 import shutil
@@ -100,6 +101,14 @@ def reply_title(text):
 def without_marks(text):
     """A reply as the user should read it: no done or title markers."""
     return TITLE_MARK.sub("", DONE_MARK.sub("", text or "")).strip()
+
+
+def assistant_message(entry):
+    message = entry.get("message") or {}
+    if (entry.get("role") != "user" and entry.get("kind") == "send-message"
+            and (not isinstance(message, dict) or message.get("type") in (None, "text"))):
+        return entry_text(entry)
+    return ""
 
 
 def first_name(text):
@@ -413,6 +422,7 @@ class Conversation:
         self.system = system    # --append-system-prompt: saved with the session, sent with every turn
         self.binding, self.reuse_name, self.starployment = None, None, False
         self.allowed = set()    # actions answered "always" this run, like the other agents' session approvals
+        self.reply_cursor = None  # (bot ID, last displayed transcript entry ID)
         self.bypass = bypass    # --dangerously-skip-permissions: approve every card, like the other agents' bypass flags
         self.wait = time.sleep  # the interactive CLI's runner makes this interruptible
         self.ask = lambda prompt: input(prompt)   # and routes approval questions to the main thread
@@ -665,7 +675,7 @@ class Conversation:
         shown = set(pending.get("shown", []))
         done, final_text, settled, polls, quiet, seen = False, "", 0, 0, 0, None
         last_reply, idle_since = "", None   # the latest reply, and since when the bot has sat idle without new entries
-        title = None                        # the conversation title the latest reply gave
+        title = reply_id = final_id = None
         while time.monotonic() < deadline:
             entries = self.watch_read(self.gateway.transcript, deadline)
             polls += 1
@@ -717,13 +727,14 @@ class Conversation:
                             pending.setdefault("approvals", []).append(approval_id)
                             store.save(self.session)
                         continue
-                text = entry_text(entry)
-                reply = kind == "send-message" and text and (not isinstance(message, dict) or message.get("type") in (None, "text"))
+                reply = assistant_message(entry)
                 if reply:
-                    title = reply_title(text) or title
-                    last_reply = without_marks(text)
+                    title = reply_title(reply) or title
+                    last_reply = without_marks(reply)
+                    reply_id = ident
                 if kind == "send-message" and final:
                     done, final_text = True, last_reply
+                    final_id = ident
                 if ident not in shown:
                     if reply:
                         self.output.text(last_reply, final=final)
@@ -733,7 +744,7 @@ class Conversation:
                                            "label": str(label), "entry_id": ident})
                     shown.add(ident)
                 if done:
-                    break   # nothing after the final reply belongs to this request
+                    break   # Follow-up messages after this marker are shown by the idle reader.
             if quiet == 0 or polls == 1 or done:
                 pending["shown"] = list(shown)
                 store.save(self.session)
@@ -759,6 +770,7 @@ class Conversation:
                     and time.monotonic() - idle_since >= IDLE_FINISH:
                 # The bot stopped without the marker. Its last reply is the answer, as when any agent's turn ends.
                 done, final_text, settled = True, last_reply, 2
+                final_id = reply_id
                 if self.output.kind == "text" and not self.output.interactive:
                     self.output.text(final_text)   # -p printed it only as progress, so print it as the answer
             if settled >= 2:
@@ -768,7 +780,9 @@ class Conversation:
                                                  **({"route": route} if route else {})})
                 self.session["messages"] = self.session["messages"][-100:]
                 self.session["pending"] = None
+                self.session["reply_anchor"] = final_id
                 store.save(self.session)
+                self.reply_cursor = (self.session["id"], final_id) if final_id else None
                 self.output.answer = final_text
                 if report:
                     self.output.result(self.session)
@@ -975,6 +989,68 @@ def recap(session, exchanges=2, lines=12):
 STANDING = "Standing instructions for this session (follow them as a system prompt):\n"
 
 
+class IdleReplies:
+    """Read a bot's follow-ups without blocking the composer or taking a turn."""
+
+    def __init__(self, gateway):
+        self.gateway = gateway
+        self.inflight = None
+        self.next_poll = 0
+
+    def poll(self, cursor):
+        """Called by the composer. Return an updated cursor and newly arrived text."""
+        if self.inflight:
+            requested, result = self.inflight
+            try:
+                entries = result.get_nowait()
+            except Empty:
+                return cursor, []
+            self.inflight = None
+            self.next_poll = time.monotonic() + (3 if entries is not None else 10)
+            if entries is not None and cursor == requested:
+                return self.follow(cursor, entries)
+        if cursor and time.monotonic() >= self.next_poll:
+            result = SimpleQueue()
+            self.inflight = (cursor, result)
+            threading.Thread(target=self.read, args=(cursor, result), daemon=True).start()
+        return cursor, []
+
+    def read(self, cursor, result):
+        bot, ident = cursor
+        entries = None
+        try:
+            tail = self.gateway.transcript(bot, limit=32)
+            if len(tail) == 32 and not any(e.get("id") == ident for e in tail):
+                tail = self.gateway.history(bot)
+            entries = tail
+        except (GrokError, OSError):
+            pass
+        finally:
+            result.put(entries)
+
+    @staticmethod
+    def follow(cursor, entries):
+        bot, ident = cursor
+        for index, entry in enumerate(entries):
+            if entry.get("id") == ident:
+                break
+        else:
+            # The bot may be between reads or the tail no longer covers this turn.
+            return cursor, []
+        replies = []
+        for entry in entries[index + 1:]:
+            if entry.get("role") == "user":
+                return None, replies
+            text = without_marks(assistant_message(entry))
+            if entry.get("id") and entry["id"] != cursor[1]:
+                cursor = (bot, entry["id"])
+            else:
+                continue
+            if text:
+                replies.append(text)
+        return cursor, replies
+
+
 def conversation_log(entries, session):
     """("user", text) and ("bot", text) pairs from a bot's transcript, oldest first, as the
     user wrote and read them: without the CLI's added instructions or markers. Anything the
@@ -992,15 +1068,15 @@ def conversation_log(entries, session):
                                                 and entry["timestampMs"] >= started)
             if after and ident != root and ident not in shown:
                 continue
-        text, message = entry_text(entry), entry.get("message") or {}
         if entry.get("role") == "user":
+            text = entry_text(entry)
             text = text[len(standing):] if standing and text.startswith(standing) else text
             head, cut, _ = text.rpartition("\n\nCLI instructions: ")
             text = (head if cut else text).strip()
             if text:
                 log.append(("user", text))
-        elif entry.get("kind") == "send-message" and (not isinstance(message, dict) or message.get("type") in (None, "text")):
-            text = without_marks(text)
+        else:
+            text = without_marks(assistant_message(entry))
             if text:
                 log.append(("bot", text))
     return log
@@ -1016,16 +1092,24 @@ def local_log(session):
     return [(who, text) for who, text in log if str(text).strip()]
 
 
-def show_history(gateway, session, out=None):
+def show_history(gateway, session, out=None, follow=None):
     """Print the bot's whole conversation, read from Grok Bot, so a resumed bot opens
     with everything said in it on screen. Falls back to the CLI's saved turns."""
     from grokbot_ui import answer, fg, wrap
     out = out or sys.stdout
     color = out.isatty()
+    if follow is not None:
+        anchor = session.get("reply_anchor") if not session.get("pending") else None
+        follow.reply_cursor = (session["id"], anchor) if anchor else None
     try:
         if session.get("harness") == "temporal":
             gateway.temporal_agents.add(session["id"])
-        log = conversation_log(gateway.history(session["id"]), session)
+        entries = gateway.history(session["id"])
+        log = conversation_log(entries, session)
+        if follow is not None and not session.get("pending"):
+            ident = next((e["id"] for e in reversed(entries) if e.get("id")), None)
+            if ident:
+                follow.reply_cursor = (session["id"], ident)
     except Exception:   # an older gateway, the network, or a deleted bot
         log = local_log(session)
     def asked(text):
@@ -1414,7 +1498,7 @@ def main(argv=None):
             return 0
         if not sys.stdin.isatty():
             raise GrokError("Use --print for non-interactive tasks.")
-        from grokbot_ui import CursorInput, Working, chip as ui_chip, fg as ui_fg, goal_line
+        from grokbot_ui import CursorInput, Working, answer, chip as ui_chip, fg as ui_fg, goal_line, wrap
         from star_input import Wake
         if sys.stdout.isatty():
             # Keep what this session prints, so a resize can redraw it at the new width.
@@ -1427,12 +1511,22 @@ def main(argv=None):
         banner(cwd, session, mode)
         if session:
             # --resume, --continue, resume and bots open with the whole conversation on screen.
-            show_history(gateway, session)
+            show_history(gateway, session, follow=conversation)
             SCREEN.write(lambda width: "\n" + resumed_line(session, width) + "\n\n")
         editor = CursorInput(COMMANDS, history=[m["user"] for m in (session or {}).get("messages", [])],
                              image_dir=str(store.directory().parent / "attachments"))
         runner, draft = Working(editor), ""
+        follow = IdleReplies(gateway)
         goal = Goal((session or {}).get("goal"))
+
+        def idle():
+            if not conversation.session or conversation.session.get("pending"):
+                return
+            conversation.reply_cursor, replies = follow.poll(conversation.reply_cursor)
+            for reply in replies:
+                safe = clean(reply)
+                runner.emit(lambda width, safe=safe: "\n" + answer(wrap(safe, width), sys.stdout.isatty()))
+            runner.flush(raw=True)
 
         def hint():
             current = conversation.machine
@@ -1515,7 +1609,7 @@ def main(argv=None):
                 editor.echo(prompt)
             elif not prompt:
                 try:
-                    prompt, draft = editor.read(cwd=str(cwd), initial=draft, hint=hint,
+                    prompt, draft = editor.read(cwd=str(cwd), initial=draft, hint=hint, idle=idle,
                                                 on_mode=lambda: cycle_where(conversation, gateway)), ""
                 except EOFError:
                     break
@@ -1539,6 +1633,7 @@ def main(argv=None):
                     list_sessions(cwd)
                 elif verb in ("new", "clear"):
                     conversation.session = None
+                    conversation.reply_cursor = None
                     goal.clear()
                     show_pane_title()
                     banner(cwd, None, conversation.where)   # a fresh screen, like Claude Code's /clear
@@ -1565,7 +1660,7 @@ def main(argv=None):
                     goal = Goal(resumed.get("goal"))
                     show_pane_title(saved_task(resumed))
                     banner(cwd, resumed, mode)
-                    show_history(gateway, resumed)
+                    show_history(gateway, resumed, follow=conversation)
                     SCREEN.write(lambda width, resumed=resumed: "\n" + resumed_line(resumed, width) + "\n\n")
                     if conversation.session.get("pending"):
                         resume_working()
