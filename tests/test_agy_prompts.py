@@ -129,7 +129,10 @@ class AgyPromptTests(unittest.TestCase):
                     self.assertFalse("-i" in argv and hidden)
                     if hidden and not agy_on:
                         self.assertEqual(argv[argv.index("--agent") + 1], agy_prompts.BRIEF_NAME)
-                    self.assertIn("gemini-4-hydrogen-high", argv)
+                    # agy_model passes the model as session settings, by agy's label.
+                    self.assertEqual(json.loads(argv[argv.index("--settings") + 1]),
+                                     {"model": "Gemini 4 Hydrogen (High)"})
+                    self.assertNotIn("--model", argv)
                     self.assertIn("--dangerously-skip-permissions", argv)
 
 

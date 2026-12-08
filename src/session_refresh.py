@@ -29,7 +29,7 @@ VALUES = {
     "Cursor": {"--model", "--mode", "--workspace", "--sandbox", "--plugin-dir"},
     "Kiro": {"--model", "--effort", "--agent", "--agent-engine", "--mode", "--wrap"},
     "Antigravity": {"--model", "--effort", "--agent", "--project", "--mode", "--add-dir",
-                    "--log-file"},
+                    "--log-file", "--settings"},
     "Star": {"--name", "--role", "--use", "--tier", "--timeout"},
     "Grok Bot": {"--model", "-C", "--cd", "--workspace", "--machine", "--timeout", "--append-system-prompt"},
 }

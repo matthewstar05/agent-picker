@@ -1699,6 +1699,8 @@ def main():
             raise ValueError("--picker-relaunch needs saved launch arguments")
         import session_refresh
         argv = session_refresh.decode(args[1])
+        import agy_model
+        argv = agy_model.prepare({"name": session_refresh.provider(Path(argv[0]).stem)}, argv)
         return launch_and_return(argv) if returning else launch(argv)
     start = None
     if args[:1] == ["--picker-select"]:
@@ -1816,6 +1818,8 @@ def main():
         args = args[1:]
     import system_prompts
     argv = system_prompts.prepare(agent, argv + args)
+    import agy_model
+    argv = agy_model.prepare(agent, argv)
     import claude_ultracode
     argv = claude_ultracode.prepare(agent, argv)
     argv, rex_app = rex_status.prepare(agent, argv)

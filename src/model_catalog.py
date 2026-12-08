@@ -126,8 +126,13 @@ def fetch(agent):
         return []
     if name == "Cursor":
         return cursor_models(result.stdout)
-    rows = cursor_models("\n".join(line.replace("\t", " - ", 1) for line in result.stdout.splitlines() if "\t" in line))
+    listed = [line.split("\t", 1) for line in result.stdout.splitlines() if "\t" in line]
+    rows = cursor_models("\n".join(model + " - " + label for model, label in listed))
+    # agy's session settings name a model by this exact label (agy_model).
+    labels = {model.strip(): label.strip() for model, label in listed}
     for row in rows:
+        ids = set(row["variants"].values()) | {row["id"]}
+        row["labels"] = {model: labels[model] for model in sorted(ids) if model in labels}
         if not row["efforts"]:
             row["efforts"] = None
     return rows
