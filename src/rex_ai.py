@@ -42,8 +42,9 @@ Usage: rexai [--selectors] [--no-fs] [label]
 Env:   REXAI_DRY=1    build the layout with plain shells only
        REX_BIN_PATH   rex executable to use
 
-A local rexai-layout.json in the picker state directory can set split ratios
-and font steps for both rexai and bare agent in a single-pane Rex tab.
+A local rexai-layout.json in the picker state directory can set split ratios,
+font steps, and provider names by pane role under "providers" for both rexai
+and bare agent in a single-pane Rex tab.
 """
 
 import json
@@ -503,18 +504,26 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
             rex_route.assign_main(rex, argv[1:], cwd)
     label = argv[0] if argv else (Path(cwd).name or "home")
     saved = load_layout()
-    commands = {role: picker_command(args) for role, args in (SELECTORS if selectors else PANES).items()}
-    christmas_launched = False
+    launches = (SELECTORS if selectors else PANES).copy()
     if not selectors:
+        provider = saved.get("cursor_provider")
+        if provider in ("Cursor", "Kiro"):
+            launches["cursor"] = ["--picker-return", "--picker-launch", provider]
+        providers = saved.get("providers")
+        if isinstance(providers, dict):
+            for role in AGENT_PANES:
+                provider = providers.get(role)
+                if isinstance(provider, str) and provider.strip():
+                    launches[role] = ["--picker-return", "--picker-launch", provider.strip()]
+    commands = {role: picker_command(args) for role, args in launches.items()}
+    christmas_launched = False
+    if not selectors and launches["picker"] == PANES["picker"]:
         christmas = saved.get("christmas")
         if isinstance(christmas, str):
             executable = shutil.which(os.path.expanduser(christmas))
             if executable:
                 commands["picker"] = shlex.quote(executable)
                 christmas_launched = True
-        provider = saved.get("cursor_provider")
-        if provider in ("Cursor", "Kiro"):
-            commands["cursor"] = picker_command(["--picker-return", "--picker-launch", provider])
 
     session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
     here = None

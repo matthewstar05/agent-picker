@@ -140,6 +140,27 @@ class RexAiTests(unittest.TestCase):
         self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
         self.assertFalse(self.spawned.call_args.kwargs["christmas"])
 
+    def test_saved_providers_override_workbench_slots(self):
+        saved = {"sizes": rex_ai.SIZES, "zoom": {"picker": -2},
+                 "providers": {"picker": "Codex", "cursor": "Grok Bot", "usage": "Codex"},
+                 "christmas": "christmas", "cursor_provider": "Cursor"}
+        path = Path(self.state.name) / "rexai-layout.json"
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        env = {"REX_SESSION": "session:s", "REX_BLOCK": "block:me"}
+        for argv in ([], ["--selectors"]):
+            with self.subTest(argv=argv):
+                rex = FakeRex(windows(["block:me"]))
+                with mock.patch.object(rex_ai.shutil, "which", return_value="/local/christmas"):
+                    self.run_main(rex, argv, env=env, tty=True, in_place_only=True)
+                self.assertFalse(self.spawned.call_args.kwargs["christmas"])
+                self.assertTrue(rex.typed["block:2"][0].endswith("--picker-usage"))
+                if argv:
+                    self.assertTrue(rex.typed["block:4"][0].endswith("--picker-return"))
+                    self.assertTrue(rex.typed["block:6"][0].endswith("--picker-return"))
+                else:
+                    self.assertTrue(rex.typed["block:4"][0].endswith("--picker-launch Codex"))
+                    self.assertTrue(rex.typed["block:6"][0].endswith("--picker-launch 'Grok Bot'"))
+
     def test_fit_overrides_saved_picker_zoom_only_for_christmas(self):
         saved = {"zoom": {"agy": -2, "picker": -1}}
         args = ["rex", "session:s", '{"picker": "block:picker"}', "0.85"]
