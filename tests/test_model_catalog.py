@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,6 +26,9 @@ class CatalogTests(unittest.TestCase):
         change = patch.object(catalog, "PATH", Path(folder.name) / "models.json")
         change.start()
         self.addCleanup(change.stop)
+        change = patch.object(catalog, "_live", {})
+        change.start()
+        self.addCleanup(change.stop)
 
     def agent(self, name):
         return next(a for a in settings.load_agents() if a["name"] == name)
@@ -43,6 +47,54 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(rows[0]["efforts"], ["low", "high"])
         self.assertEqual(rows[0]["variants"]["high"], "grok-4.7-high-fast")
         self.assertEqual(rows[1]["variants"]["provider default"], "auto")
+
+    def test_grok_build_catalog_uses_listed_ids(self):
+        output = ("Default model: grok-4.7\n\nAvailable models:\n"
+                  "  * grok-4.7 (default)\n  - gpt-6.3-astra\n  - future-model\n"
+                  "  - gpt-6.3-astra\n")
+        agent = self.agent("Cursor")
+        done = subprocess.CompletedProcess([], 0, output, "")
+        with patch.object(catalog, "resolve_argv", return_value=["cursor-agent"]), \
+                patch.object(catalog.subprocess, "run", return_value=done) as run:
+            rows = catalog.fetch(agent)
+        self.assertEqual(run.call_args.args[0], ["cursor-agent", "--list-models"])
+        self.assertEqual([row["id"] for row in rows], ["grok-4.7", "gpt-6.3-astra", "future-model"])
+        self.assertEqual(rows[0]["variants"]["high"], "grok-4.7-high")
+        self.assertEqual(rows[0]["variants"]["provider default"], "grok-4.7")
+        self.assertEqual(rows[1]["name"], "GPT-6.3 Astra")
+        with patch.dict(catalog._live, {"Cursor": rows}):
+            menu = defaults.Menu(agent)
+            menu.select_model(rows[1])
+            self.assertEqual(menu.efforts(), ("provider default",))
+            defaults.apply(agent, menu.values)
+        self.assertEqual(defaults.option(agent["argv"], ("--model",)), "gpt-6.3-astra")
+
+    def test_codex_refresh_prefers_cli_and_can_fall_back_to_cache(self):
+        agent = self.agent("Codex")
+        cli = {"models": [{"slug": "gpt-6.3-astra", "visibility": "list",
+                           "supported_reasoning_levels": [{"effort": "persistent"}]}]}
+        cached = {"models": [{"slug": "gpt-6.2-astra", "visibility": "list"}]}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, CODEX_HOME=folder), \
+                patch.object(catalog, "resolve_argv", return_value=["codex"]), \
+                patch.object(catalog.subprocess, "run") as run:
+            (Path(folder) / "models_cache.json").write_text(json.dumps(cached))
+            run.return_value = subprocess.CompletedProcess([], 0, json.dumps(cli), "")
+            self.assertEqual(catalog.fetch(agent), [
+                {"id": "gpt-6.3-astra", "name": "gpt-6.3-astra", "efforts": ["persistent"]}])
+            self.assertEqual(run.call_args.args[0], ["codex", "debug", "models"])
+            run.return_value = subprocess.CompletedProcess([], 1, "", "Unknown command")
+            self.assertEqual(catalog.fetch(agent)[0]["id"], "gpt-6.2-astra")
+
+    def test_codex_persistent_effort_survives_save_and_reload(self):
+        agent = self.agent("Codex")
+        menu = defaults.Menu(agent)
+        menu.select_model(next(row for row in menu.models() if row["id"] == "gpt-6.3-astra"))
+        self.assertIn("persistent", menu.efforts())
+        menu.values["effort"] = "persistent"
+        defaults.save(agent, menu.values, settings.config_path())
+        saved = self.agent("Codex")
+        self.assertEqual(defaults.option(saved["argv"], ("-m",)), "gpt-6.3-astra")
+        self.assertEqual(defaults.current(saved)["effort"], "persistent")
 
     def test_claude_account_catalog_beats_published_document(self):
         with tempfile.TemporaryDirectory() as folder:

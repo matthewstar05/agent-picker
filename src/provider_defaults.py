@@ -115,7 +115,10 @@ def apply(agent, values):
         model, effort = newer, "provider default"
     if not isinstance(model, str) or not model.strip() or any(ord(c) < 32 for c in model):
         raise ValueError(f"{agent['name']}: model must be a nonempty model identifier")
-    if effort not in EFFORTS + ("provider default", "minimal", "none"):
+    allowed_efforts = EFFORTS + ("provider default", "minimal", "none")
+    if agent["name"] == "Codex":
+        allowed_efforts += ("persistent",)
+    if effort not in allowed_efforts:
         raise ValueError(f"{agent['name']}: unknown effort {effort}")
     if not isinstance(values["bypass_permissions"], bool):
         raise ValueError("Bypass Permissions must be on or off")

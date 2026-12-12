@@ -17,7 +17,7 @@ PATH = state_dir() / "models.json"
 LOCK = threading.Lock()
 PENDING = set()
 _live = {}
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 EFFORT = re.compile(r"-(minimal|none|low|medium|high|xhigh|max|ultra)(?=-fast$|$)")
 
 # Models no longer offered, by provider, and what takes over for a saved choice.
@@ -44,6 +44,21 @@ def read(path):
 
 
 def cursor_models(output):
+    # Grok Build lists base IDs, while the legacy Cursor CLI names effort variants.
+    _, heading, listed = output.partition("Available models:")
+    if heading:
+        models = dict.fromkeys(re.findall(
+            r"^[ \t]*[-*] ([a-z0-9][a-z0-9_.-]*)(?: \(default\))?[ \t]*$", listed, re.MULTILINE))
+        if models:
+            bundled = {row["id"]: row for row in read(ROOT / "models.json").get("Cursor", [])}
+            rows = []
+            for model in models:
+                row = bundled.get(model, {})
+                variants = dict(row.get("variants", {}))
+                variants["provider default"] = model
+                rows.append({"id": model, "name": row.get("name", model),
+                             "efforts": row.get("efforts", []), "variants": variants})
+            return rows
     grouped = {}
     for line in output.splitlines():
         match = re.match(r"^([a-z0-9][a-z0-9_.-]*) - (.+)$", line)
@@ -101,14 +116,26 @@ def claude_models(folder):
 
 def fetch(agent):
     name = agent["name"]
-    if name == "Codex":
-        path = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))) / "models_cache.json"
-        return [{"id": m["slug"], "name": m.get("display_name", m["slug"]),
-                 "efforts": [e["effort"] for e in m.get("supported_reasoning_levels", [])]}
-                for m in read(path).get("models", []) if m.get("visibility") == "list" and m.get("slug")]
     if name == "Claude":
         return claude_models(Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude"))) / "cache/model-catalog")
     argv = resolve_argv(agent)
+    if name == "Codex":
+        models = []
+        if argv:
+            try:
+                result = list_models(argv[0], ["debug", "models"])
+                if result.returncode == 0:
+                    data = json.loads(result.stdout)
+                    if isinstance(data, dict):
+                        models = data.get("models")
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                pass
+        if not isinstance(models, list) or not models:
+            path = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))) / "models_cache.json"
+            models = read(path).get("models", [])
+        return [{"id": m["slug"], "name": m.get("display_name", m["slug"]),
+                 "efforts": [e["effort"] for e in m.get("supported_reasoning_levels", [])]}
+                for m in models if m.get("visibility") == "list" and m.get("slug")]
     if not argv:
         return []
     if name == "Kiro":
@@ -117,11 +144,7 @@ def fetch(agent):
     commands = {"Cursor": ["--list-models"], "Antigravity": ["models"]}
     if name not in commands:
         return []
-    # In a session of its own: run in a Herdr pane's foreground job, the CLI
-    # would make Herdr take a selector pane for that provider's agent.
-    apart = {"creationflags": 0x08000000} if sys.platform == "win32" else {"start_new_session": True}
-    result = subprocess.run([argv[0]] + commands[name], capture_output=True, text=True, timeout=12, encoding="utf-8",
-                            stdin=subprocess.DEVNULL, **apart)
+    result = list_models(argv[0], commands[name])
     if result.returncode:
         return []
     if name == "Cursor":
@@ -136,6 +159,13 @@ def fetch(agent):
         if not row["efforts"]:
             row["efforts"] = None
     return rows
+
+
+def list_models(executable, args):
+    # A separate session keeps Herdr from detecting the catalog query as an agent.
+    apart = {"creationflags": 0x08000000} if sys.platform == "win32" else {"start_new_session": True}
+    return subprocess.run([executable] + args, capture_output=True, text=True, timeout=12,
+                          encoding="utf-8", stdin=subprocess.DEVNULL, **apart)
 
 
 def cached_entry(name):

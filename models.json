@@ -138,6 +138,19 @@
   ],
   "Codex": [
     {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3-Astra",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent"
+      ]
+    },
+    {
       "id": "gpt-6.2-sol",
       "name": "GPT-6.2-Sol",
       "efforts": [
@@ -303,6 +316,117 @@
       ],
       "variants": {
         "medium": "gpt-oss-120b-medium"
+      }
+    },
+    {
+      "id": "gemini-4-neon",
+      "name": "Gemini 4 Neon",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "variants": {
+        "low": "gemini-4-neon-low",
+        "medium": "gemini-4-neon-medium",
+        "high": "gemini-4-neon-high",
+        "xhigh": "gemini-4-neon-xhigh"
+      },
+      "labels": {
+        "gemini-4-neon-low": "Gemini 4 Neon (Low)",
+        "gemini-4-neon-medium": "Gemini 4 Neon (Medium)",
+        "gemini-4-neon-high": "Gemini 4 Neon (High)",
+        "gemini-4-neon-xhigh": "Gemini 4 Neon (XHigh)"
+      }
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "variants": {
+        "low": "gemini-4-carbon-low",
+        "medium": "gemini-4-carbon-medium",
+        "high": "gemini-4-carbon-high"
+      },
+      "labels": {
+        "gemini-4-carbon-low": "Gemini 4 Carbon (Low)",
+        "gemini-4-carbon-medium": "Gemini 4 Carbon (Medium)",
+        "gemini-4-carbon-high": "Gemini 4 Carbon (High)"
+      }
+    },
+    {
+      "id": "gemini-4-argon",
+      "name": "Gemini 4 Argon",
+      "efforts": [
+        "medium",
+        "high"
+      ],
+      "variants": {
+        "medium": "gemini-4-argon-medium",
+        "high": "gemini-4-argon-high"
+      },
+      "labels": {
+        "gemini-4-argon-medium": "Gemini 4 Argon (Medium)",
+        "gemini-4-argon-high": "Gemini 4 Argon (High)"
+      }
+    },
+    {
+      "id": "gemini-pro-orchestrator-neon",
+      "name": "Orchestrator (Neon)",
+      "efforts": null,
+      "variants": {
+        "provider default": "gemini-pro-orchestrator-neon"
+      },
+      "labels": {
+        "gemini-pro-orchestrator-neon": "Orchestrator (Neon)"
+      }
+    },
+    {
+      "id": "gemini-pro-orchestrator",
+      "name": "Orchestrator (Carbon)",
+      "efforts": null,
+      "variants": {
+        "provider default": "gemini-pro-orchestrator"
+      },
+      "labels": {
+        "gemini-pro-orchestrator": "Orchestrator (Carbon)"
+      }
+    },
+    {
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "variants": {
+        "low": "claude-opus-5-5-low",
+        "medium": "claude-opus-5-5-medium",
+        "high": "claude-opus-5-5-high",
+        "max": "claude-opus-5-5-max"
+      }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "variants": {
+        "low": "claude-sonnet-5-5-low",
+        "medium": "claude-sonnet-5-5-medium",
+        "high": "claude-sonnet-5-5-high",
+        "max": "claude-sonnet-5-5-max"
       }
     }
   ],
@@ -1498,6 +1622,166 @@
         "medium": "deepseek-v41-flash-1017-medium",
         "high": "deepseek-v41-flash-1017-high",
         "max": "deepseek-v41-flash-1017-max"
+      }
+    },
+    {
+      "id": "default",
+      "name": "Default",
+      "efforts": [],
+      "variants": {
+        "provider default": "default"
+      }
+    },
+    {
+      "id": "grok-4.6",
+      "name": "Grok 4.6",
+      "efforts": [],
+      "variants": {
+        "provider default": "grok-4.6"
+      }
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.2-sol"
+      }
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.1-sol"
+      }
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-sol"
+      }
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.3-astra"
+      }
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.2-astra"
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "name": "GPT-6 Astra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-astra"
+      }
+    },
+    {
+      "id": "grok-4.5",
+      "name": "Grok 4.5",
+      "efforts": [],
+      "variants": {
+        "provider default": "grok-4.5"
+      }
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.1-terra"
+      }
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "name": "Claude Sonnet 4.6",
+      "efforts": [],
+      "variants": {
+        "provider default": "claude-sonnet-4-6"
+      }
+    },
+    {
+      "id": "claude-opus-4-6",
+      "name": "Claude Opus 4.6",
+      "efforts": [],
+      "variants": {
+        "provider default": "claude-opus-4-6"
+      }
+    },
+    {
+      "id": "claude-opus-4-5",
+      "name": "Claude Opus 4.5",
+      "efforts": [],
+      "variants": {
+        "provider default": "claude-opus-4-5"
+      }
+    },
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-luna"
+      }
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "name": "Claude Haiku 4.5",
+      "efforts": [],
+      "variants": {
+        "provider default": "claude-haiku-4-5"
+      }
+    },
+    {
+      "id": "claude-sonnet-4",
+      "name": "Claude Sonnet 4",
+      "efforts": [],
+      "variants": {
+        "provider default": "claude-sonnet-4"
+      }
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "name": "Gemini 2.5 Flash",
+      "efforts": [],
+      "variants": {
+        "provider default": "gemini-2.5-flash"
+      }
+    },
+    {
+      "id": "glm-5p3",
+      "name": "GLM 5.3",
+      "efforts": [],
+      "variants": {
+        "provider default": "glm-5p3"
+      }
+    },
+    {
+      "id": "glm-5p3-flash",
+      "name": "GLM 5.3 Flash",
+      "efforts": [],
+      "variants": {
+        "provider default": "glm-5p3-flash"
+      }
+    },
+    {
+      "id": "muse-ember-1.1",
+      "name": "Muse Ember 1.1",
+      "efforts": [],
+      "variants": {
+        "provider default": "muse-ember-1.1"
       }
     }
   ],
