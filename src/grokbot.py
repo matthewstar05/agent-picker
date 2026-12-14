@@ -1505,7 +1505,7 @@ def main(argv=None):
             streams = sys.stdout, sys.stderr
             SCREEN.start()
             sys.stdout, sys.stderr = Recorder(sys.stdout, SCREEN), Recorder(sys.stderr, SCREEN)
-        if os.environ.get("REX_SESSION") and sys.stdout.isatty():
+        if rex_status.inside_rex() and sys.stdout.isatty():
             rex_title = True
             show_pane_title(saved_task(session))
         banner(cwd, session, mode)
