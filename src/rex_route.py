@@ -284,7 +284,8 @@ def route(panes, cwd, recorded):
 
 
 def here(rex):
-    session, me = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
+    import rex_ai
+    session, _, me = rex_ai.this_pane(rex)
     if not session or not me:
         print("rexai: run this from a pane inside Rex", file=sys.stderr)
         return None

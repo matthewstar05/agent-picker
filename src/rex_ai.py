@@ -240,12 +240,28 @@ def tab_rows(rex, session, block):
         return None
 
 
-def terminal_ratio(rex, session, root):
+def this_pane(rex):
+    """(session, window, block) of the pane this runs in, None for each part
+    Rex cannot place. Rex 1.0 sets only REX_BLOCK in a terminal, and a tab can
+    move to another session, so the session comes from Rex itself."""
+    session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
+    if not block:
+        return session or None, None, None
+    try:
+        where = rex("whoami")
+    except RuntimeError:
+        return None, None, None
+    session = where.get("session_id") or session
+    if not session or where.get("block_id") != block:
+        return session or None, None, None
+    return session, where.get("window_id"), block
+
+
+def terminal_ratio(rex, session, root, here=(None, None)):
     """The agents' share of the left column, leaving fs FS_ROWS rows. A new
-    tab no app has drawn yet has the height of the tab rexai ran from; with
-    neither, SIZES' fallback."""
+    tab no app has drawn yet has the height of the tab rexai ran from (here, its
+    session and block); with neither, SIZES' fallback."""
     rows = tab_rows(rex, session, root)
-    here = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
     if rows is None and all(here) and here[1] != root:
         rows = tab_rows(rex, *here)
     if not rows or rows < 3 * FS_ROWS:
@@ -427,13 +443,13 @@ def fit_main(argv):
     return 0
 
 
-def build(rex, session, root, cwd, commands, *, saved_sizes=None):
+def build(rex, session, root, cwd, commands, *, saved_sizes=None, here=(None, None)):
     """Split root into the workbench. root stays the terminal, bottom left.
     Returns {role: block_id}, with the fs border's share under "ratio"."""
     panes = {"terminal": root}
     sizes = saved_sizes or SIZES
     # Without a saved ratio, measure before the splits shrink root.
-    ratio = sizes["terminal"] if saved_sizes else terminal_ratio(rex, session, root)
+    ratio = sizes["terminal"] if saved_sizes else terminal_ratio(rex, session, root, here)
     rex("block", "rename", "-s", session, root, "fs", json_out=False)
     # The right column: Claude over usage.
     out = rex.api(session, "session.new_split", {
@@ -525,16 +541,15 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
                 commands["picker"] = shlex.quote(executable)
                 christmas_launched = True
 
-    session, block = os.environ.get("REX_SESSION"), os.environ.get("REX_BLOCK")
+    session, window, block = this_pane(rex)
     here = None
-    if session and block:
+    if window:
         try:
-            where = rex("whoami")
-            window = where.get("window_id")
-            if where.get("block_id") == block and window and window_blocks(rex, session, window) == [block]:
+            if window_blocks(rex, session, window) == [block]:
                 here = window
         except RuntimeError:
             session = None
+    inside = bool(session)
     in_place = bool(here) and sys.stdin.isatty() and sys.stdout.isatty()
     if in_place_only and not in_place:
         return None
@@ -552,7 +567,8 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         first = out["initial_windows"][0]
         window, root = first["window_id"], first["block_ids"][0]
 
-    panes = build(rex, session, root, cwd, commands, saved_sizes=saved.get("sizes"))
+    panes = build(rex, session, root, cwd, commands, saved_sizes=saved.get("sizes"),
+                  here=(session, block) if inside else (None, None))
     ratio = panes.pop("ratio")
     if in_place:
         # The pane rexai runs in takes the terminal's place, keeping its
@@ -562,9 +578,9 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         panes["terminal"] = block
     role = saved.get("focus")
     initial = panes.get(role, window) if isinstance(role, str) else window
-    if os.environ.get("REX_SESSION") or initial != window:
+    if inside or initial != window:
         rex("focus", "-s", session, initial, json_out=False)
-    if os.environ.get("REX_SESSION"):
+    if inside:
         if not dry():
             show(rex, session, window)
     if in_place:
@@ -582,7 +598,7 @@ def main(argv=None, rex=None, cwd=None, *, in_place_only=False):
         return 0
     if fs:
         type_line(rex, session, root, fs_command(cwd))
-    if not os.environ.get("REX_SESSION"):
+    if not inside:
         try:
             rex("do", "session.select", f"session_id={session}", f"window_id={window}", json_out=False)
         except RuntimeError:

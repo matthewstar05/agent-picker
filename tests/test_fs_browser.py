@@ -528,7 +528,7 @@ class RouteTests(Base):
         self.assertEqual(app.cwd, self.tree)
         self.assertIn("lead pane is gone", app.toast[0])
 
-    REX = {"REX_SESSION": "session:s", "REX_BLOCK": "block:b"}
+    REX = {"REX_BLOCK": "block:b"}   # all Rex 1.0 sets
 
     def test_inside_rex_shift_enter_moves_the_tabs_rexai_agents(self):
         with patch.dict(os.environ, self.REX):

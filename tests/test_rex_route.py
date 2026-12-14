@@ -18,7 +18,7 @@ import herdr_ai
 import rex_ai
 import rex_route
 
-ME, ENV = "block:fs", {"REX_SESSION": "session:s", "REX_BLOCK": "block:fs"}
+ME, ENV = "block:fs", {"REX_BLOCK": "block:fs"}   # all Rex 1.0 sets
 PICKER = [sys.executable, str(herdr_ai.ENTRY)]
 # Reading order is agy, codex, claude, picker, cursor; listed out of order on purpose.
 RECTS = {"block:cursor": [0.33, 0.41, 0.33, 0.41], "block:fs": [0, 0.82, 0.66, 0.18],
@@ -75,6 +75,8 @@ class FakeRex:
         if args[0] == "send":
             self.typed.setdefault(args[4], []).append(args[5])
             return {}
+        if args[0] == "whoami":
+            return {"session_id": "session:s", "window_id": "window:w", "block_id": ME}
         block, method = args[5], args[6]
         if method == "program_status":
             state = self.status.get(block)

@@ -28,7 +28,7 @@ class FakeRex:
         if args[:2] == ("block", "call") and args[-1] == "size":
             return {"rows": self.rows, "columns": 236, "desired": [{}]} if self.rows else {}
         if args[0] == "whoami":
-            return {"block_id": "block:me", "window_id": "window:me"}
+            return {"session_id": "session:s", "window_id": "window:me", "block_id": "block:me"}
         if args[:2] == ("session", "inspect"):
             return {"windows": self.windows}
         if args[:2] == ("window", "new"):
@@ -274,6 +274,19 @@ class RexAiTests(unittest.TestCase):
         self.assertLess(order.index(("swap", "-s")), order.index(("focus", "-s")))
         self.assertLess(order.index(("focus", "-s")), order.index(("window", "close")))
         self.assertEqual(self.spawned.call_args[0][2]["terminal"], "block:me")
+
+    def test_rex_block_alone_is_enough_to_lay_out_in_place(self):
+        """Rex 1.0 stopped setting REX_SESSION, which left bare agent on its selector."""
+        for env in ({"REX_BLOCK": "block:me"}, {"REX_BLOCK": "block:me", "REX_SESSION": "session:old"}):
+            with self.subTest(env=env):
+                rex = FakeRex(windows(["block:me"]))
+                self.assertEqual(self.run_main(rex, env=env, tty=True, in_place_only=True), 0)
+                self.assertIn(("swap", "-s", "session:s", "block:me", "block:root"), rex.calls)
+                self.assertIn(("do", "session.select", "session_id=session:s", "window_id=window:new"), rex.calls)
+                self.assertFalse(any(c[0] == "new" for c in rex.calls))
+        rex = FakeRex(windows(["block:me", "block:other"]))
+        self.assertIsNone(self.run_main(rex, env={"REX_BLOCK": "block:me"}, tty=True, in_place_only=True))
+        self.assertFalse(rex.splits)
 
     def test_in_place_only_leaves_a_split_tab_alone(self):
         rex = FakeRex(windows(["block:me", "block:other"]))

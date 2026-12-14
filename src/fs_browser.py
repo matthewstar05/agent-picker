@@ -588,7 +588,7 @@ def inside_herdr():
 
 
 def inside_rex():
-    return bool(os.environ.get("REX_SESSION")) and bool(os.environ.get("REX_BLOCK"))
+    return bool(os.environ.get("REX_BLOCK"))   # Rex 1.0 sets no REX_SESSION
 
 
 def workbench():
