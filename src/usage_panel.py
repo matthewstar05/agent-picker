@@ -541,16 +541,22 @@ def rex_working(session, block, agents=()):
 def rex_sessions(me, working):
     """{scope: agents in this pane's Rex tab, its session, every session}, from
     the process tree under each block, each working while its program tells
-    Rex so. working collects the working blocks per provider."""
-    here = os.environ.get("REX_SESSION")
-    placed, live = [], set()
+    Rex so. working collects the working blocks per provider.
+
+    This pane's session is the one that holds it: Rex 1.0 sets only REX_BLOCK
+    in a terminal, and a tab can move to another session."""
+    tabs, live = [], set()
     for entry in rex_json("ls", "--json").get("sessions", []):
         session = entry["session_id"]
         for window in rex_json("session", "inspect", session, "--json").get("windows", []):
             blocks = [b["block_id"] for layer in window.get("layers", []) for b in layer.get("blocks", [])]
             live.update(blocks)
-            scopes = ["all"] + ["workspace"] * (session == here) + ["tab"] * (me in blocks)
-            placed.extend((session, block, scopes) for block in blocks if block != me)
+            tabs.append((session, blocks))
+    here = next((session for session, blocks in tabs if me in blocks), None)
+    placed = []
+    for session, blocks in tabs:
+        scopes = ["all"] + ["workspace"] * (session == here) + ["tab"] * (me in blocks)
+        placed.extend((session, block, scopes) for block in blocks if block != me)
     for block in set(_rex_roots) - live:
         del _rex_roots[block]
     procs = processes()
@@ -622,7 +628,7 @@ def watch_sessions(stop):
             if me:
                 found, now_working = herdr_sessions(me)
                 scopes, herdr = {"tab": "this tab", "workspace": "this workspace", "all": "any workspace"}, True
-            elif os.environ.get("REX_BLOCK") and os.environ.get("REX_SESSION"):
+            elif os.environ.get("REX_BLOCK"):
                 found = rex_sessions(os.environ["REX_BLOCK"], now_working)
                 scopes = {"tab": "this tab", "workspace": "this session", "all": "any session"}
             elif os.environ.get("TMUX"):

@@ -48,7 +48,8 @@ class RexScopeTests(unittest.TestCase):
             return {"child": {"pid": roots[args[5]]}}
 
         names = {"codex": "Codex", "claude": "Claude", "agy": "Antigravity", "cursor-agent": "Cursor"}
-        with mock.patch.dict(os.environ, {"REX_SESSION": "session:here"}), \
+        # Rex 1.0 sets no REX_SESSION; one left over from elsewhere must not matter.
+        with mock.patch.dict(os.environ, {"REX_SESSION": "session:other"}), \
                 mock.patch.object(usage_panel, "rex_json", side_effect=fake), \
                 mock.patch.object(usage_panel, "processes", return_value=procs), \
                 mock.patch.object(usage_panel, "provider_of", side_effect=lambda p: names.get(p)), \
@@ -62,6 +63,32 @@ class RexScopeTests(unittest.TestCase):
         self.assertEqual(working, {"Claude": {"block:b"}})
         self.assertEqual(found["tab"]["Claude"]["working"], 1)
         self.assertEqual(found["tab"]["Codex"]["working"], 0)
+
+    def test_panel_asks_rex_when_only_the_block_is_set(self):
+        """Rex 1.0 stopped setting REX_SESSION, which left the panel on the
+        no-multiplexer count, where nothing is ever working."""
+        stop = mock.Mock()
+        stop.is_set.side_effect = [False, True]
+
+        def sessions(me, working):
+            working["Codex"] = {"block:a"}
+            slot = {"Codex": {"panes": 1, "working": 1}}
+            return {scope: slot for scope in usage_panel.SCOPE_ORDER}
+
+        with mock.patch.dict(os.environ, {"REX_BLOCK": "block:usage"}), \
+                mock.patch.object(usage_panel, "rex_sessions", side_effect=sessions) as asked, \
+                mock.patch.object(usage_panel, "local_sessions", return_value={}) as local, \
+                mock.patch.object(usage_panel, "rescope"), \
+                mock.patch.object(usage_panel.keep_awake, "tick"), \
+                mock.patch.dict(usage_panel.BUSY, clear=True), \
+                mock.patch.dict(usage_panel.SESSIONS, {s: {} for s in usage_panel.SCOPE_ORDER}), \
+                mock.patch.multiple(usage_panel, HERDR_OK=False, SCOPES=usage_panel.SCOPES):
+            for name in ("HERDR_PANE_ID", "REX_SESSION", "TMUX"):
+                os.environ.pop(name, None)
+            usage_panel.watch_sessions(stop)
+            self.assertEqual(usage_panel.BUSY, {"Codex": 1})
+        asked.assert_called_once_with("block:usage", mock.ANY)
+        local.assert_not_called()
 
 
 class RexScreenWorkingTests(unittest.TestCase):
