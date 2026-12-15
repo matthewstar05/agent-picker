@@ -141,6 +141,8 @@ ROSTER_EVERY = 8
 # bot has been idle this long with no new transcript entries, its last reply is the answer.
 IDLE_FINISH = 90
 ACTIVITY_EVERY = 2.0    # seconds between looks at what the bot says it is doing (the working line)
+LEASE_GRACE = 10        # seconds a new prompt waits for another CLI to let go of the conversation
+LEASE_NOTICE = 2        # seconds of waiting before saying so (a closing CLI usually lets go sooner)
 
 # Point reverse-engineering requests to REA on the selected desktop.
 REVERSE = re.compile(r"\brevers(?:e|ing)[- ]?engineer|\bdecompil|\bdisassembl|\bREA\b", re.I)
@@ -530,9 +532,36 @@ class Conversation:
         except Exception:
             pass
 
+    def lease_wait(self, patient):
+        """wait() for store.lease while another CLI holds this conversation. A CLI that is
+        closing keeps it a few seconds while it asks the bot to stop, so a resumed turn waits
+        for it however long it takes, showing the bot's activity meanwhile, and a new prompt
+        waits LEASE_GRACE seconds. Esc interrupts the wait like any other."""
+        start, noted = [], []   # the clock starts at the first busy try, so a free lease costs nothing
+
+        def wait():
+            if not start:
+                start.append(time.monotonic())
+            waited = time.monotonic() - start[0]
+            if not patient and waited >= LEASE_GRACE:
+                if noted:
+                    self.report("idle")
+                return False
+            if not noted and waited >= LEASE_NOTICE:
+                noted.append(True)
+                self.output.event({"type": "notice", "text": "Another Grok Bot CLI has this conversation open. "
+                                   "This one takes over watching as soon as it closes."})
+                self.report("working")
+            self.show_activity()
+            self.wait(FAST_POLL)
+            return True
+        return wait
+
     def turn(self, text=None):
         self.ensure_session(text)
-        with store.lease(self.session):
+        # Resuming watches a turn already running, so it waits for the other CLI for as long as it takes.
+        patient = text is None and getattr(self.output, "interactive", False)
+        with store.lease(self.session, self.lease_wait(patient)):
             # Read after taking the lease so another pane cannot leave an unseen turn.
             self.session = store.load(self.session["id"], self.cwd)
             if (self.system or self.binding) and self.session.get("system") != self.system:

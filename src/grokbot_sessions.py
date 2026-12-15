@@ -95,11 +95,13 @@ def remove(ident):
 
 
 @contextmanager
-def lease(session):
+def lease(session, wait=None):
+    """Hold the conversation, one writer at a time. While another CLI holds it,
+    wait() is called between tries: it returns True to try again, False to give up."""
     if not valid_id(session.get("id")):
         raise GrokError("Invalid session identifier.")
     path = directory() / (session["id"] + ".lock")
-    with lock(path, "This conversation is open in another CLI. Start a new conversation or close that CLI."):
+    with lock(path, "This conversation is open in another CLI. Start a new conversation or close that CLI.", wait):
         yield
 
 
@@ -128,13 +130,16 @@ def named_lease(name, cwd, mode, machine, bypass, system, integration=None):
 
 
 @contextmanager
-def lock(path, busy):
+def lock(path, busy, wait=None):
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise GrokError(busy) from None
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if wait is None or not wait():
+                    raise GrokError(busy) from None
         try:
             yield
         finally:
