@@ -98,7 +98,8 @@ def cursor_token():
 
 # Requests that change nothing when repeated. Only these are resent after a pooled
 # connection turns out to have been closed by the server while it sat idle.
-ACCOUNT_READS = {"GetGrokBotRuntimeCapabilities", "ListGrokBotAgentStatuses", "ListGrokBotTranscriptEntries"}
+ACCOUNT_READS = {"GetGrokBotRuntimeCapabilities", "ListGrokBotAgentStatuses", "ListGrokBotTranscriptEntries",
+                 "ListGrokBotSubagents"}
 IDEMPOTENT = {"listAgents", "getAgentTranscriptTail", "getAgentThread", "getHostSettings", "EnsureSandBox",
               "ListSandMachines", "GetFilteredUsageEvents", "GetGrokBotSendStatus"} | ACCOUNT_READS
 # Idle HTTPS connections, shared by every thread: the interactive CLI runs each turn
@@ -394,6 +395,32 @@ class Gateway:
             return {"id": ident, "isRunningTurn": bool(row.get("isRunning"))}
         return next((row for row in self.agents() if row["id"] == ident), None)
 
+    def activity(self, ident):
+        """What the bot is doing right now, as the app's working line reads it: its own live
+        activity ({"kind": "thinking"} or {"kind": "tool", "tool", "detail", "target"}), else
+        that of its most recently active running subagent. None when Grok Bot reports none.
+
+        One attempt per call, without the read retries: a missed status only leaves the
+        line at "Working" until the next look, and must never hold up the turn."""
+        if ident not in self.temporal_agents:
+            return None   # the sandbox roster this would need is gone (listAgents answers 404)
+        data = self.account("ListGrokBotAgentStatuses", {"agentIds": [ident]})
+        rows = data.get("statuses", []) if isinstance(data, dict) else []
+        row = next((r for r in rows if isinstance(r, dict) and r.get("agentId") == ident), None)
+        live = row.get("live") if isinstance(row, dict) else None
+        if not isinstance(live, dict):
+            return None
+        if live_activity(live.get("activity")):
+            return live["activity"]
+        if not live.get("hasRunningSubagents"):
+            return None
+        data = self.account("ListGrokBotSubagents", {"agentId": ident})
+        subs = [s for s in (data.get("subagents", []) if isinstance(data, dict) else [])
+                if isinstance(s, dict) and live_activity(s.get("activity"))]
+        if not subs:
+            return None
+        return max(subs, key=lambda s: int(s.get("activityAtMs") or 0))["activity"]
+
     def create(self, name, description):
         try:
             data = self.account_read("GetGrokBotRuntimeCapabilities")
@@ -597,6 +624,11 @@ class Gateway:
 SURFACE_DESKTOP, INITIATOR_USER, SEND_CHAT = 1, 1, 1
 DELIVERY = ("UNSPECIFIED", "ACCEPTED_BOX", "ACCEPTED_TEMPORAL", "DUPLICATE", "REFUSED")
 SEND_STATUS = ("UNSPECIFIED", "NOT_FOUND", "ACCEPTED", "REJECTED", "PENDING", "UNKNOWN_DURABILITY")
+
+
+def live_activity(activity):
+    """Whether activity is one the app shows (it drops every kind but thinking and tool)."""
+    return isinstance(activity, dict) and activity.get("kind") in ("thinking", "tool")
 
 
 def enum(value, prefix, names):

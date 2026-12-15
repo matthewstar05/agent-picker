@@ -140,6 +140,7 @@ ROSTER_EVERY = 8
 # forget it. As in Claude Code and Codex, a turn also ends when the agent stops: once the
 # bot has been idle this long with no new transcript entries, its last reply is the answer.
 IDLE_FINISH = 90
+ACTIVITY_EVERY = 2.0    # seconds between looks at what the bot says it is doing (the working line)
 
 # Point reverse-engineering requests to REA on the selected desktop.
 REVERSE = re.compile(r"\brevers(?:e|ing)[- ]?engineer|\bdecompil|\bdisassembl|\bREA\b", re.I)
@@ -349,6 +350,7 @@ class Output:
         self.answer = ""
         self.started = time.monotonic()
         self.sink = None        # grokbot_ui.Working.emit while an interactive turn runs on its thread
+        self.status = None      # sets the working line's label while an interactive turn runs
         self.route = None       # the last turn's models and usage (routing())
 
     def show(self, text, err=False):
@@ -426,6 +428,7 @@ class Conversation:
         self.bypass = bypass    # --dangerously-skip-permissions: approve every card, like the other agents' bypass flags
         self.wait = time.sleep  # the interactive CLI's runner makes this interruptible
         self.ask = lambda prompt: input(prompt)   # and routes approval questions to the main thread
+        self.activity_at = 0.0  # when show_activity last asked Grok Bot
 
     def report(self, state):
         self.mark(state)
@@ -669,6 +672,20 @@ class Conversation:
         raise GrokError("Observation timed out. The task may still be running. Its request is saved; use grokbot --resume "
                         + self.session["id"] + " to keep watching.")
 
+    def show_activity(self):
+        """Put what the bot says it is doing on the working line, as the Grok Bot app does
+        ("Planning the final prep", "Running commands"). Every ACTIVITY_EVERY seconds at
+        most, and only while an interactive turn shows the line; failures change nothing."""
+        status = getattr(self.output, "status", None)
+        if status is None or not self.session or time.monotonic() - self.activity_at < ACTIVITY_EVERY:
+            return
+        self.activity_at = time.monotonic()
+        from grokbot_ui import activity_label
+        try:
+            status(activity_label(self.gateway.activity(self.session["id"])))
+        except Exception:
+            pass
+
     def observe(self, report=True):
         pending = self.session["pending"]
         deadline = time.monotonic() + self.timeout
@@ -787,6 +804,8 @@ class Conversation:
                 if report:
                     self.output.result(self.session)
                 return
+            if not done:
+                self.show_activity()
             self.wait(min(self.poll, CONFIRM_POLL if settled else FAST_POLL if quiet < QUIET_POLLS else self.poll))
         raise GrokError("Still waiting for a correlated final reply. The request is saved; use grokbot --continue to keep watching.")
 
@@ -1581,10 +1600,12 @@ def main(argv=None):
             if text:
                 show_pane_title(text if title_text is None else title_text)
             output.sink, conversation.wait, conversation.ask = runner.emit, runner.wait, runner.ask
+            output.status = lambda label: setattr(editor, "status", label)
             try:
                 draft = runner.run(lambda: conversation.turn(text), draft, cwd=str(cwd), hint=hint)
             finally:
                 output.sink, conversation.wait, conversation.ask = None, time.sleep, lambda prompt: input(prompt)
+                output.status = None
             if isinstance(runner.error, KeyboardInterrupt):
                 # Interrupted: queued messages go back into the box instead of being sent.
                 draft = "\n".join(editor.queued + ([draft] if draft else []))

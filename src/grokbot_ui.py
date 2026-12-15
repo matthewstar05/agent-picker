@@ -105,6 +105,55 @@ def wrap(text, width, first="• ", rest="  "):
     return "\n".join((first if i == 0 else rest) + line for i, line in enumerate(lines))
 
 
+# The Grok Bot app's working-line text for a tool its bot is running (its activity label).
+TOOL_LABELS = {
+    "WebSearch": "Searching the web", "PlacesSearch": "Searching the web", "WeatherForecast": "Searching the web",
+    "HotelSearch": "Searching hotels", "HotelDetails": "Searching hotels",
+    "CarRentalSearch": "Searching cars", "CarRentalDetails": "Searching cars",
+    "RestaurantSearch": "Checking tables", "ReserveTable": "Booking a table", "JoinWaitlist": "Joining the waitlist",
+    "FlightSearch": "Searching flights", "FlightDetails": "Checking the fare", "ArrangeFlights": "Sorting flights",
+    "WebFetch": "Reading the web", "Read": "Reading a file", "BoxRead": "Reading a file", "Skill": "Reading a file",
+    "CopyToBox": "Organizing files", "CopyFromBox": "Organizing files", "CopyBotFile": "Organizing files",
+    "Await": "Waiting on a command", "AwaitShell": "Waiting on a command",
+    "GenerateImage": "Generating a photo", "GenerateVideo": "Generating a video", "CloudAgent": "Coding",
+    "Screenshot": "On its computer", "Computer": "On its computer", "request_box_help": "On its computer",
+    "request_user_form": "Waiting for you", "RequestUserForm": "Waiting for you",
+    "remap_user_form_targets": "Browsing the web", "RemapUserFormTargets": "Browsing the web",
+    "SendToAgent": "Messaging another assistant", "UpdateAgent": "Messaging another assistant",
+    "CreateAgent": "Messaging", "ReactToMessage": "Messaging", "SendIMessage": "Messaging",
+    "CheckSubscriptionUsage": "Checking usage",
+}
+
+
+def activity_label(activity):
+    """The line the Grok Bot app shows for a bot's live activity, or None for none.
+    A bot names its own step with its SetStatus tool ("planning the final prep"),
+    which the app shows as "Planning the final prep"; other tools get fixed labels."""
+    if not isinstance(activity, dict):
+        return None
+    if activity.get("kind") == "thinking":
+        return "Thinking"
+    if activity.get("kind") != "tool":
+        return None
+    tool = activity.get("tool") or ""
+    detail = " ".join(str(activity.get("detail") or "").split())
+    detail = "".join(ch for ch in detail if ch >= " " and not "\x7f" <= ch <= "\x9f")
+    if tool == "SetStatus" and detail:
+        status = re.sub(r"(?i)^is\s+", "", detail)
+        return status[:1].upper() + status[1:] if status else None
+    if tool in ("Shell", "BoxShell"):
+        return "Drafting the file" if detail else "Running commands"
+    if tool == "MachineShell":
+        return "Drafting the file" if detail else "On your computer"
+    if tool == "Task":
+        return "On its computer" if activity.get("target") == "computerUse" else "Working"
+    if tool == "CallMcpTool":
+        return "Connecting to a third party app"
+    if tool.startswith("browser_"):
+        return "Browsing the web"
+    return TOOL_LABELS.get(tool, "Working")
+
+
 def elapsed(seconds):
     seconds = int(seconds)
     return f"{seconds // 3600}h {seconds // 60 % 60:02d}m {seconds % 60:02d}s" if seconds >= 3600 \
@@ -173,6 +222,7 @@ class Working:
         self.cancel.clear()
         self.error, text = None, initial
         self.editor.working = time.monotonic()
+        self.editor.status = None
         self.thread = threading.Thread(target=target, daemon=True)
         self.thread.start()
         try:
@@ -226,6 +276,7 @@ class CursorInput(Editor):
         self.working = None     # when the running turn started; None between turns
         self.queued = []        # messages to send after it, in order
         self.badge = None       # "goal · step 3" while a /goal runs, shown on the working line
+        self.status = None      # what the bot says it is doing (activity_label), in place of "Working"
 
     def read(self, *args, **kwargs):
         if SCREEN.stale():
@@ -300,10 +351,16 @@ class CursorInput(Editor):
 
     def working_line(self, width):
         took = time.monotonic() - self.working
-        line = self.fg("text", "• ") + shimmer("Working", took)
+        tail = " (" + elapsed(took) + " • esc to interrupt)"
+        badge = " ◎ " + self.badge + " " if self.badge else ""
+        label = self.status or "Working"
+        room = width - 1 - 2 - cell_width_of(tail) - (cell_width_of(badge) + 1 if badge else 0)
+        if cell_width_of(label) > room:
+            label = fit_cells(label, room) if room >= 8 else "Working"
+        line = self.fg("text", "• ") + shimmer(label, took)
         line += self.fg("note", " (" + elapsed(took) + " • ") + self.fg("text", "esc") + self.fg("note", " to interrupt)")
-        if self.badge:
-            line = chip(" ◎ " + self.badge + " ") + " " + line
+        if badge:
+            line = chip(badge) + " " + line
         return line
 
     def footer(self, width):
