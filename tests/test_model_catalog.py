@@ -121,15 +121,15 @@ class CatalogTests(unittest.TestCase):
             rows = catalog.options(agent, "my-custom-model")
         self.assertEqual(rows[0]["id"], "my-custom-model")
 
-    def test_model_selection_adjusts_unsupported_effort_and_launches_auto(self):
+    def test_model_selection_adjusts_unsupported_effort_and_launches_default(self):
         agent = self.agent("Cursor")
         with patch.dict(os.environ, AGENT_PICKER_NO_MODEL_REFRESH="1"):
             menu = defaults.Menu(agent)
-        auto = next(row for row in menu.models() if row["id"] == "auto")
-        menu.select_model(auto)
+        default = next(row for row in menu.models() if row["id"] == "default")
+        menu.select_model(default)
         self.assertEqual(menu.values["effort"], "provider default")
         defaults.apply(agent, menu.values)
-        self.assertEqual(defaults.option(agent["argv"], ("--model",)), "auto")
+        self.assertEqual(defaults.option(agent["argv"], ("--model",)), "default")
 
     def test_antigravity_gemini_effort_is_the_model(self):
         agent = self.agent("Antigravity")
@@ -159,6 +159,43 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(defaults.option(agent["argv"], ("--model",)), expected)
             self.assertNotIn("--effort", agent["argv"])
         self.assertIsNone(catalog.replacement("Cursor", "gemini-3.8-flash-high"))
+
+    def test_models_agy_dropped_move_to_hydrogen_and_helium_is_offered(self):
+        agent = self.agent("Antigravity")
+        ids = [row["id"] for row in catalog.options(agent, "")]
+        self.assertIn("gemini-helium-xhigh", ids)
+        self.assertIn("gemini-4-hydrogen-high", ids)
+        self.assertFalse(any(i.startswith(("gemini-4-neon", "claude-", "gpt-oss")) for i in ids), ids)
+        for model, expected in (("gemini-4-neon-xhigh", "gemini-4-hydrogen-xhigh"),
+                                ("gemini-4-argon-medium", "gemini-4-hydrogen-medium"),
+                                ("gemini-pro-orchestrator", "gemini-4-hydrogen-high"),
+                                ("claude-opus-5-5-max", "gemini-4-hydrogen-high")):
+            agent = self.agent("Antigravity")
+            defaults.apply(agent, {"model": model, "effort": "provider default"})
+            self.assertEqual(defaults.option(agent["argv"], ("--model",)), expected)
+        self.assertIsNone(catalog.replacement("Antigravity", "gemini-helium-low"))
+        self.assertIsNone(catalog.replacement("Cursor", "gemini-4-neon-high"))
+
+    def test_kiro_falls_back_to_its_cli_when_the_account_token_lapsed(self):
+        agent = self.agent("Kiro")
+        listed = {"models": [{"model_id": "auto", "model_name": "auto"},
+                             {"model_id": "claude-opus-5.5", "model_name": "claude-opus-5.5"},
+                             {"model_id": "future-kiro-model", "model_name": "Future"}]}
+        done = subprocess.CompletedProcess([], 0, json.dumps(listed), "")
+        with patch.object(catalog, "resolve_argv", return_value=["kiro-cli"]), \
+                patch("kiro_account.models", return_value=[]), \
+                patch.object(catalog.subprocess, "run", return_value=done) as run:
+            rows = catalog.fetch(agent)
+        self.assertEqual(run.call_args.args[0], ["kiro-cli", "chat", "--list-models", "--format", "json"])
+        self.assertEqual([row["id"] for row in rows], ["auto", "claude-opus-5.5", "future-kiro-model"])
+        self.assertEqual(rows[0]["efforts"], [])
+        self.assertIn("max", rows[1]["efforts"])
+        self.assertEqual(rows[2]["name"], "Future")
+        failed = subprocess.CompletedProcess([], 1, "", "not logged in")
+        with patch.object(catalog, "resolve_argv", return_value=["kiro-cli"]), \
+                patch("kiro_account.models", return_value=[]), \
+                patch.object(catalog.subprocess, "run", return_value=failed):
+            self.assertEqual(catalog.fetch(agent), [])
 
     def test_cursor_gemini_model_has_no_separate_effort(self):
         agent = self.agent("Cursor")

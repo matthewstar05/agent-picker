@@ -131,7 +131,7 @@ class AgyPromptTests(unittest.TestCase):
                         self.assertEqual(argv[argv.index("--agent") + 1], agy_prompts.BRIEF_NAME)
                     # agy_model passes the model as session settings, by agy's label.
                     self.assertEqual(json.loads(argv[argv.index("--settings") + 1]),
-                                     {"model": "Gemini 4 Hydrogen (High)"})
+                                     {"model": "Gemini Hydrogen (High)"})
                     self.assertNotIn("--model", argv)
                     self.assertIn("--dangerously-skip-permissions", argv)
 

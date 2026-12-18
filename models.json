@@ -23,17 +23,6 @@
       ]
     },
     {
-      "id": "claude-fable-5-1",
-      "name": "Fable 5.1",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ]
-    },
-    {
       "id": "claude-fable-5-2",
       "name": "Fable 5.2",
       "efforts": [
@@ -47,6 +36,17 @@
     {
       "id": "claude-haiku-5-5",
       "name": "Haiku 5.5",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "id": "claude-fable-5-1",
+      "name": "Fable 5.1",
       "efforts": [
         "low",
         "medium",
@@ -151,6 +151,18 @@
       ]
     },
     {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2-Astra",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ]
+    },
+    {
       "id": "gpt-6.2-sol",
       "name": "GPT-6.2-Sol",
       "efforts": [
@@ -163,8 +175,8 @@
       ]
     },
     {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2-Astra",
+      "id": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
       "efforts": [
         "low",
         "medium",
@@ -199,18 +211,6 @@
       ]
     },
     {
-      "id": "gpt-6.1-terra",
-      "name": "GPT-6.1 Terra",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ]
-    },
-    {
       "id": "gpt-6-sol",
       "name": "GPT-6-Sol",
       "efforts": [
@@ -234,30 +234,6 @@
       ]
     },
     {
-      "id": "gpt-5.6-sol",
-      "name": "GPT-5.6-Sol",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ]
-    },
-    {
-      "id": "gpt-5.6-terra",
-      "name": "GPT-5.6-Terra",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ]
-    },
-    {
       "id": "gpt-5.6-luna",
       "name": "GPT-5.6-Luna",
       "efforts": [
@@ -271,8 +247,30 @@
   ],
   "Antigravity": [
     {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "variants": {
+        "high": "gemini-helium-high",
+        "xhigh": "gemini-helium-xhigh",
+        "medium": "gemini-helium-medium",
+        "low": "gemini-helium-low"
+      },
+      "labels": {
+        "gemini-helium-high": "Gemini Helium (High)",
+        "gemini-helium-low": "Gemini Helium (Low)",
+        "gemini-helium-medium": "Gemini Helium (Medium)",
+        "gemini-helium-xhigh": "Gemini Helium (XHigh)"
+      }
+    },
+    {
       "id": "gemini-4-hydrogen",
-      "name": "Gemini 4 Hydrogen",
+      "name": "Gemini Hydrogen",
       "efforts": [
         "low",
         "medium",
@@ -286,384 +284,20 @@
         "low": "gemini-4-hydrogen-low"
       },
       "labels": {
-        "gemini-4-hydrogen-high": "Gemini 4 Hydrogen (High)",
-        "gemini-4-hydrogen-low": "Gemini 4 Hydrogen (Low)",
-        "gemini-4-hydrogen-medium": "Gemini 4 Hydrogen (Medium)",
-        "gemini-4-hydrogen-xhigh": "Gemini 4 Hydrogen (XHigh)"
-      }
-    },
-    {
-      "id": "claude-sonnet-4-6",
-      "name": "Claude Sonnet 4.6 (Thinking)",
-      "efforts": null,
-      "variants": {
-        "provider default": "claude-sonnet-4-6"
-      }
-    },
-    {
-      "id": "claude-opus-4-6-thinking",
-      "name": "Claude Opus 4.6 (Thinking)",
-      "efforts": null,
-      "variants": {
-        "provider default": "claude-opus-4-6-thinking"
-      }
-    },
-    {
-      "id": "gpt-oss-120b",
-      "name": "GPT-OSS 120B",
-      "efforts": [
-        "medium"
-      ],
-      "variants": {
-        "medium": "gpt-oss-120b-medium"
-      }
-    },
-    {
-      "id": "gemini-4-neon",
-      "name": "Gemini 4 Neon",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "gemini-4-neon-low",
-        "medium": "gemini-4-neon-medium",
-        "high": "gemini-4-neon-high",
-        "xhigh": "gemini-4-neon-xhigh"
-      },
-      "labels": {
-        "gemini-4-neon-low": "Gemini 4 Neon (Low)",
-        "gemini-4-neon-medium": "Gemini 4 Neon (Medium)",
-        "gemini-4-neon-high": "Gemini 4 Neon (High)",
-        "gemini-4-neon-xhigh": "Gemini 4 Neon (XHigh)"
-      }
-    },
-    {
-      "id": "gemini-4-carbon",
-      "name": "Gemini 4 Carbon",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "low": "gemini-4-carbon-low",
-        "medium": "gemini-4-carbon-medium",
-        "high": "gemini-4-carbon-high"
-      },
-      "labels": {
-        "gemini-4-carbon-low": "Gemini 4 Carbon (Low)",
-        "gemini-4-carbon-medium": "Gemini 4 Carbon (Medium)",
-        "gemini-4-carbon-high": "Gemini 4 Carbon (High)"
-      }
-    },
-    {
-      "id": "gemini-4-argon",
-      "name": "Gemini 4 Argon",
-      "efforts": [
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "medium": "gemini-4-argon-medium",
-        "high": "gemini-4-argon-high"
-      },
-      "labels": {
-        "gemini-4-argon-medium": "Gemini 4 Argon (Medium)",
-        "gemini-4-argon-high": "Gemini 4 Argon (High)"
-      }
-    },
-    {
-      "id": "gemini-pro-orchestrator-neon",
-      "name": "Orchestrator (Neon)",
-      "efforts": null,
-      "variants": {
-        "provider default": "gemini-pro-orchestrator-neon"
-      },
-      "labels": {
-        "gemini-pro-orchestrator-neon": "Orchestrator (Neon)"
-      }
-    },
-    {
-      "id": "gemini-pro-orchestrator",
-      "name": "Orchestrator (Carbon)",
-      "efforts": null,
-      "variants": {
-        "provider default": "gemini-pro-orchestrator"
-      },
-      "labels": {
-        "gemini-pro-orchestrator": "Orchestrator (Carbon)"
-      }
-    },
-    {
-      "id": "claude-opus-5-5",
-      "name": "Claude Opus 5.5",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-5-5-low",
-        "medium": "claude-opus-5-5-medium",
-        "high": "claude-opus-5-5-high",
-        "max": "claude-opus-5-5-max"
-      }
-    },
-    {
-      "id": "claude-sonnet-5-5",
-      "name": "Claude Sonnet 5.5",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-sonnet-5-5-low",
-        "medium": "claude-sonnet-5-5-medium",
-        "high": "claude-sonnet-5-5-high",
-        "max": "claude-sonnet-5-5-max"
+        "gemini-4-hydrogen-high": "Gemini Hydrogen (High)",
+        "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
+        "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+        "gemini-4-hydrogen-xhigh": "Gemini Hydrogen (XHigh)"
       }
     }
   ],
   "Cursor": [
     {
-      "id": "auto",
-      "name": "Auto",
+      "id": "default",
+      "name": "Default",
       "efforts": [],
       "variants": {
-        "provider default": "auto"
-      }
-    },
-    {
-      "id": "gpt-5.3-codex",
-      "name": "Codex 5.3",
-      "efforts": [
-        "low",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "gpt-5.3-codex-low",
-        "provider default": "gpt-5.3-codex",
-        "high": "gpt-5.3-codex-high",
-        "xhigh": "gpt-5.3-codex-xhigh"
-      }
-    },
-    {
-      "id": "gpt-5.3-codex-fast",
-      "name": "Codex 5.3 Fast",
-      "efforts": [
-        "low",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "gpt-5.3-codex-low-fast",
-        "provider default": "gpt-5.3-codex-fast",
-        "high": "gpt-5.3-codex-high-fast",
-        "xhigh": "gpt-5.3-codex-xhigh-fast"
-      }
-    },
-    {
-      "id": "gpt-5.2",
-      "name": "GPT-5.2",
-      "efforts": [
-        "low",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "provider default": "gpt-5.2",
-        "low": "gpt-5.2-low",
-        "high": "gpt-5.2-high",
-        "xhigh": "gpt-5.2-xhigh"
-      }
-    },
-    {
-      "id": "composer-2.5",
-      "name": "Composer 2.5",
-      "efforts": [],
-      "variants": {
-        "provider default": "composer-2.5"
-      }
-    },
-    {
-      "id": "claude-opus-5-thinking",
-      "name": "Claude Opus 5 1M Thinking",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "claude-opus-5-thinking-high",
-        "low": "claude-opus-5-thinking-low",
-        "medium": "claude-opus-5-thinking-medium",
-        "xhigh": "claude-opus-5-thinking-xhigh",
-        "max": "claude-opus-5-thinking-max"
-      }
-    },
-    {
-      "id": "claude-opus-5-thinking-fast",
-      "name": "Claude Opus 5 1M Thinking Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "claude-opus-5-thinking-high-fast",
-        "low": "claude-opus-5-thinking-low-fast",
-        "medium": "claude-opus-5-thinking-medium-fast",
-        "xhigh": "claude-opus-5-thinking-xhigh-fast",
-        "max": "claude-opus-5-thinking-max-fast"
-      }
-    },
-    {
-      "id": "gpt-5.6-sol",
-      "name": "GPT-5.6 Sol 1M",
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "gpt-5.6-sol-high",
-        "xhigh": "gpt-5.6-sol-xhigh",
-        "none": "gpt-5.6-sol-none",
-        "low": "gpt-5.6-sol-low",
-        "medium": "gpt-5.6-sol-medium",
-        "max": "gpt-5.6-sol-max"
-      }
-    },
-    {
-      "id": "gpt-5.6-sol-fast",
-      "name": "GPT-5.6 Sol 1M Fast",
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "gpt-5.6-sol-high-fast",
-        "xhigh": "gpt-5.6-sol-xhigh-fast",
-        "none": "gpt-5.6-sol-none-fast",
-        "low": "gpt-5.6-sol-low-fast",
-        "medium": "gpt-5.6-sol-medium-fast",
-        "max": "gpt-5.6-sol-max-fast"
-      }
-    },
-    {
-      "id": "claude-fable-5-thinking",
-      "name": "Claude Fable 5 1M Thinking (NO ZDR)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "claude-fable-5-thinking-high",
-        "xhigh": "claude-fable-5-thinking-xhigh",
-        "low": "claude-fable-5-thinking-low",
-        "medium": "claude-fable-5-thinking-medium",
-        "max": "claude-fable-5-thinking-max"
-      }
-    },
-    {
-      "id": "cursor-grok-4.5",
-      "name": "Grok 4.5",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "high": "cursor-grok-4.5-high",
-        "low": "cursor-grok-4.5-low",
-        "medium": "cursor-grok-4.5-medium"
-      }
-    },
-    {
-      "id": "cursor-grok-4.5-fast",
-      "name": "Grok 4.5 Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "high": "cursor-grok-4.5-high-fast",
-        "low": "cursor-grok-4.5-low-fast",
-        "medium": "cursor-grok-4.5-medium-fast"
-      }
-    },
-    {
-      "id": "gemini-3.7-flash",
-      "name": "Gemini 3.7 Flash",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "high": "gemini-3.7-flash-high",
-        "low": "gemini-3.7-flash-low",
-        "medium": "gemini-3.7-flash-medium"
-      }
-    },
-    {
-      "id": "claude-sonnet-5-thinking",
-      "name": "Claude Sonnet 5 1M Thinking",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "claude-sonnet-5-thinking-high",
-        "xhigh": "claude-sonnet-5-thinking-xhigh",
-        "low": "claude-sonnet-5-thinking-low",
-        "medium": "claude-sonnet-5-thinking-medium",
-        "max": "claude-sonnet-5-thinking-max"
-      }
-    },
-    {
-      "id": "gpt-5.6-luna",
-      "name": "GPT-5.6 Luna 1M",
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "high": "gpt-5.6-luna-high",
-        "none": "gpt-5.6-luna-none",
-        "low": "gpt-5.6-luna-low",
-        "medium": "gpt-5.6-luna-medium",
-        "xhigh": "gpt-5.6-luna-xhigh",
-        "max": "gpt-5.6-luna-max"
+        "provider default": "default"
       }
     },
     {
@@ -683,59 +317,19 @@
       }
     },
     {
-      "id": "grok-4.7-fast",
-      "name": "Grok 4.7 Fast\u200b\u200b",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "grok-4.7-low-fast",
-        "medium": "grok-4.7-medium-fast",
-        "high": "grok-4.7-high-fast",
-        "xhigh": "grok-4.7-xhigh-fast"
-      }
-    },
-    {
-      "id": "cursor-grok-4.6",
+      "id": "grok-4.6",
       "name": "Grok 4.6",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "cursor-grok-4.6-low",
-        "medium": "cursor-grok-4.6-medium",
-        "high": "cursor-grok-4.6-high",
-        "xhigh": "cursor-grok-4.6-xhigh"
-      }
-    },
-    {
-      "id": "cursor-grok-4.6-fast",
-      "name": "Grok 4.6 Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "low": "cursor-grok-4.6-low-fast",
-        "medium": "cursor-grok-4.6-medium-fast",
-        "high": "cursor-grok-4.6-high-fast",
-        "xhigh": "cursor-grok-4.6-xhigh-fast"
-      }
-    },
-    {
-      "id": "composer-2.5-fast",
-      "name": "Composer 2.5 Fast",
       "efforts": [],
       "variants": {
-        "provider default": "composer-2.5-fast"
+        "provider default": "grok-4.6"
+      }
+    },
+    {
+      "id": "composer-2.5",
+      "name": "Composer 2.5",
+      "efforts": [],
+      "variants": {
+        "provider default": "composer-2.5"
       }
     },
     {
@@ -757,24 +351,6 @@
       }
     },
     {
-      "id": "claude-opus-5-5-fast",
-      "name": "Claude Opus 5.5 1M Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-5-5-low-fast",
-        "medium": "claude-opus-5-5-medium-fast",
-        "high": "claude-opus-5-5-high-fast",
-        "xhigh": "claude-opus-5-5-xhigh-fast",
-        "max": "claude-opus-5-5-max-fast"
-      }
-    },
-    {
       "id": "claude-opus-5",
       "name": "Claude Opus 5 1M",
       "efforts": [
@@ -786,20 +362,6 @@
         "low": "claude-opus-5-low",
         "medium": "claude-opus-5-medium",
         "high": "claude-opus-5-high"
-      }
-    },
-    {
-      "id": "claude-opus-5-fast",
-      "name": "Claude Opus 5 1M Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "low": "claude-opus-5-low-fast",
-        "medium": "claude-opus-5-medium-fast",
-        "high": "claude-opus-5-high-fast"
       }
     },
     {
@@ -821,60 +383,6 @@
       }
     },
     {
-      "id": "claude-opus-4-8-fast",
-      "name": "Claude Opus 4.8 1M Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-8-low-fast",
-        "medium": "claude-opus-4-8-medium-fast",
-        "high": "claude-opus-4-8-high-fast",
-        "xhigh": "claude-opus-4-8-xhigh-fast",
-        "max": "claude-opus-4-8-max-fast"
-      }
-    },
-    {
-      "id": "claude-opus-4-8-thinking",
-      "name": "Claude Opus 4.8 1M Thinking",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-8-thinking-low",
-        "medium": "claude-opus-4-8-thinking-medium",
-        "high": "claude-opus-4-8-thinking-high",
-        "xhigh": "claude-opus-4-8-thinking-xhigh",
-        "max": "claude-opus-4-8-thinking-max"
-      }
-    },
-    {
-      "id": "claude-opus-4-8-thinking-fast",
-      "name": "Claude Opus 4.8 1M Thinking Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-8-thinking-low-fast",
-        "medium": "claude-opus-4-8-thinking-medium-fast",
-        "high": "claude-opus-4-8-thinking-high-fast",
-        "xhigh": "claude-opus-4-8-thinking-xhigh-fast",
-        "max": "claude-opus-4-8-thinking-max-fast"
-      }
-    },
-    {
       "id": "gemini-4-neon",
       "name": "Gemini 4 Neon",
       "efforts": [
@@ -891,6 +399,30 @@
       }
     },
     {
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.2-sol"
+      }
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.1-sol"
+      }
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-sol"
+      }
+    },
+    {
       "id": "gemini-4-carbon",
       "name": "Gemini 4 Carbon",
       "efforts": [
@@ -902,6 +434,14 @@
         "low": "gemini-4-carbon-low",
         "medium": "gemini-4-carbon-medium",
         "high": "gemini-4-carbon-high"
+      }
+    },
+    {
+      "id": "gemini-helium",
+      "name": "Gemini Helium",
+      "efforts": [],
+      "variants": {
+        "provider default": "gemini-helium"
       }
     },
     {
@@ -935,10 +475,10 @@
       }
     },
     {
-      "id": "muse-wonder-1.0",
-      "name": "Muse Wonder",
+      "id": "gpt-5.6-sol",
+      "name": "GPT-5.6 Sol 1M",
       "efforts": [
-        "minimal",
+        "none",
         "low",
         "medium",
         "high",
@@ -946,12 +486,12 @@
         "max"
       ],
       "variants": {
-        "minimal": "muse-wonder-1.0-minimal",
-        "low": "muse-wonder-1.0-low",
-        "medium": "muse-wonder-1.0-medium",
-        "high": "muse-wonder-1.0-high",
-        "xhigh": "muse-wonder-1.0-xhigh",
-        "max": "muse-wonder-1.0-max"
+        "high": "gpt-5.6-sol-high",
+        "xhigh": "gpt-5.6-sol-xhigh",
+        "none": "gpt-5.6-sol-none",
+        "low": "gpt-5.6-sol-low",
+        "medium": "gpt-5.6-sol-medium",
+        "max": "gpt-5.6-sol-max"
       }
     },
     {
@@ -968,42 +508,6 @@
         "low": "gpt-5.5-low",
         "medium": "gpt-5.5-medium",
         "high": "gpt-5.5-high"
-      }
-    },
-    {
-      "id": "gpt-5.5-fast",
-      "name": "GPT-5.5 Fast",
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "none": "gpt-5.5-none-fast",
-        "low": "gpt-5.5-low-fast",
-        "medium": "gpt-5.5-medium-fast",
-        "high": "gpt-5.5-high-fast"
-      }
-    },
-    {
-      "id": "gpt-5.5-extra",
-      "name": "GPT-5.5 1M",
-      "efforts": [
-        "high"
-      ],
-      "variants": {
-        "high": "gpt-5.5-extra-high"
-      }
-    },
-    {
-      "id": "gpt-5.5-extra-fast",
-      "name": "GPT-5.5 Fast",
-      "efforts": [
-        "high"
-      ],
-      "variants": {
-        "high": "gpt-5.5-extra-high-fast"
       }
     },
     {
@@ -1025,21 +529,27 @@
       }
     },
     {
-      "id": "claude-fable-5-2-fast",
-      "name": "Claude Fable 5.2 1M Fast (NO ZDR)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra",
+      "efforts": [],
       "variants": {
-        "low": "claude-fable-5-2-low-fast",
-        "medium": "claude-fable-5-2-medium-fast",
-        "high": "claude-fable-5-2-high-fast",
-        "xhigh": "claude-fable-5-2-xhigh-fast",
-        "max": "claude-fable-5-2-max-fast"
+        "provider default": "gpt-6.3-astra"
+      }
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.2-astra"
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "name": "GPT-6 Astra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-astra"
       }
     },
     {
@@ -1061,24 +571,6 @@
       }
     },
     {
-      "id": "claude-fable-5-1-thinking",
-      "name": "Claude Fable 5.1 1M Thinking (NO ZDR)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-fable-5-1-thinking-low",
-        "medium": "claude-fable-5-1-thinking-medium",
-        "high": "claude-fable-5-1-thinking-high",
-        "xhigh": "claude-fable-5-1-thinking-xhigh",
-        "max": "claude-fable-5-1-thinking-max"
-      }
-    },
-    {
       "id": "claude-fable-5",
       "name": "Claude Fable 5 1M (NO ZDR)",
       "efforts": [
@@ -1094,6 +586,14 @@
         "high": "claude-fable-5-high",
         "xhigh": "claude-fable-5-xhigh",
         "max": "claude-fable-5-max"
+      }
+    },
+    {
+      "id": "grok-4.5",
+      "name": "Grok 4.5",
+      "efforts": [],
+      "variants": {
+        "provider default": "grok-4.5"
       }
     },
     {
@@ -1131,6 +631,14 @@
       }
     },
     {
+      "id": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6.1-terra"
+      }
+    },
+    {
       "id": "gpt-5.6-terra",
       "name": "GPT-5.6 Terra 1M",
       "efforts": [
@@ -1148,26 +656,6 @@
         "high": "gpt-5.6-terra-high",
         "xhigh": "gpt-5.6-terra-xhigh",
         "max": "gpt-5.6-terra-max"
-      }
-    },
-    {
-      "id": "gpt-5.6-terra-fast",
-      "name": "GPT-5.6 Terra 1M Fast",
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "none": "gpt-5.6-terra-none-fast",
-        "low": "gpt-5.6-terra-low-fast",
-        "medium": "gpt-5.6-terra-medium-fast",
-        "high": "gpt-5.6-terra-high-fast",
-        "xhigh": "gpt-5.6-terra-xhigh-fast",
-        "max": "gpt-5.6-terra-max-fast"
       }
     },
     {
@@ -1189,6 +677,26 @@
       }
     },
     {
+      "id": "muse-wonder-1.0",
+      "name": "Muse Wonder",
+      "efforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "variants": {
+        "minimal": "muse-wonder-1.0-minimal",
+        "low": "muse-wonder-1.0-low",
+        "medium": "muse-wonder-1.0-medium",
+        "high": "muse-wonder-1.0-high",
+        "xhigh": "muse-wonder-1.0-xhigh",
+        "max": "muse-wonder-1.0-max"
+      }
+    },
+    {
       "id": "claude-sonnet-5",
       "name": "Claude Sonnet 5 1M",
       "efforts": [
@@ -1207,21 +715,26 @@
       }
     },
     {
-      "id": "claude-4.6-sonnet",
-      "name": "Claude Sonnet 4.6 1M",
-      "efforts": [
-        "medium"
-      ],
+      "id": "claude-sonnet-4-6",
+      "name": "Claude Sonnet 4.6",
+      "efforts": [],
       "variants": {
-        "medium": "claude-4.6-sonnet-medium"
+        "provider default": "claude-sonnet-4-6"
       }
     },
     {
-      "id": "claude-4.6-sonnet-medium-thinking",
-      "name": "Claude Sonnet 4.6 1M Thinking",
-      "efforts": [],
+      "id": "gpt-5.3-codex",
+      "name": "Codex 5.3",
+      "efforts": [
+        "low",
+        "high",
+        "xhigh"
+      ],
       "variants": {
-        "provider default": "claude-4.6-sonnet-medium-thinking"
+        "low": "gpt-5.3-codex-low",
+        "provider default": "gpt-5.3-codex",
+        "high": "gpt-5.3-codex-high",
+        "xhigh": "gpt-5.3-codex-xhigh"
       }
     },
     {
@@ -1243,60 +756,6 @@
       }
     },
     {
-      "id": "claude-opus-4-7-fast",
-      "name": "Claude Opus 4.7 1M Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-7-low-fast",
-        "medium": "claude-opus-4-7-medium-fast",
-        "high": "claude-opus-4-7-high-fast",
-        "xhigh": "claude-opus-4-7-xhigh-fast",
-        "max": "claude-opus-4-7-max-fast"
-      }
-    },
-    {
-      "id": "claude-opus-4-7-thinking",
-      "name": "Claude Opus 4.7 1M Thinking",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-7-thinking-low",
-        "medium": "claude-opus-4-7-thinking-medium",
-        "high": "claude-opus-4-7-thinking-high",
-        "xhigh": "claude-opus-4-7-thinking-xhigh",
-        "max": "claude-opus-4-7-thinking-max"
-      }
-    },
-    {
-      "id": "claude-opus-4-7-thinking-fast",
-      "name": "Claude Opus 4.7 1M Thinking Fast",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-opus-4-7-thinking-low-fast",
-        "medium": "claude-opus-4-7-thinking-medium-fast",
-        "high": "claude-opus-4-7-thinking-high-fast",
-        "xhigh": "claude-opus-4-7-thinking-xhigh-fast",
-        "max": "claude-opus-4-7-thinking-max-fast"
-      }
-    },
-    {
       "id": "gpt-5.4",
       "name": "GPT-5.4 1M",
       "efforts": [
@@ -1313,83 +772,47 @@
       }
     },
     {
-      "id": "gpt-5.4-fast",
-      "name": "GPT-5.4 Fast",
-      "efforts": [
-        "medium",
-        "high",
-        "xhigh"
-      ],
-      "variants": {
-        "medium": "gpt-5.4-medium-fast",
-        "high": "gpt-5.4-high-fast",
-        "xhigh": "gpt-5.4-xhigh-fast"
-      }
-    },
-    {
-      "id": "claude-4.6-opus",
-      "name": "Claude Opus 4.6 1M",
-      "efforts": [
-        "high",
-        "max"
-      ],
-      "variants": {
-        "high": "claude-4.6-opus-high",
-        "max": "claude-4.6-opus-max"
-      }
-    },
-    {
-      "id": "claude-4.6-opus-high-thinking",
-      "name": "Claude Opus 4.6 1M Thinking",
+      "id": "claude-opus-4-6",
+      "name": "Claude Opus 4.6",
       "efforts": [],
       "variants": {
-        "provider default": "claude-4.6-opus-high-thinking"
+        "provider default": "claude-opus-4-6"
       }
     },
     {
-      "id": "claude-4.6-opus-max-thinking",
-      "name": "Claude Opus 4.6 1M Max Thinking",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-4.6-opus-max-thinking"
-      }
-    },
-    {
-      "id": "claude-4.5-opus",
+      "id": "claude-opus-4-5",
       "name": "Claude Opus 4.5",
-      "efforts": [
-        "high"
-      ],
-      "variants": {
-        "high": "claude-4.5-opus-high"
-      }
-    },
-    {
-      "id": "claude-4.5-opus-high-thinking",
-      "name": "Claude Opus 4.5 Thinking",
       "efforts": [],
       "variants": {
-        "provider default": "claude-4.5-opus-high-thinking"
+        "provider default": "claude-opus-4-5"
       }
     },
     {
-      "id": "gpt-5.2-fast",
-      "name": "GPT-5.2 Fast",
+      "id": "gpt-5.2",
+      "name": "GPT-5.2",
       "efforts": [
         "low",
         "high",
         "xhigh"
       ],
       "variants": {
-        "low": "gpt-5.2-low-fast",
-        "provider default": "gpt-5.2-fast",
-        "high": "gpt-5.2-high-fast",
-        "xhigh": "gpt-5.2-xhigh-fast"
+        "provider default": "gpt-5.2",
+        "low": "gpt-5.2-low",
+        "high": "gpt-5.2-high",
+        "xhigh": "gpt-5.2-xhigh"
       }
     },
     {
-      "id": "gpt-5.6-luna-fast",
-      "name": "GPT-5.6 Luna 1M Fast",
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "efforts": [],
+      "variants": {
+        "provider default": "gpt-6-luna"
+      }
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "name": "GPT-5.6 Luna 1M",
       "efforts": [
         "none",
         "low",
@@ -1399,28 +822,12 @@
         "max"
       ],
       "variants": {
-        "none": "gpt-5.6-luna-none-fast",
-        "low": "gpt-5.6-luna-low-fast",
-        "medium": "gpt-5.6-luna-medium-fast",
-        "high": "gpt-5.6-luna-high-fast",
-        "xhigh": "gpt-5.6-luna-xhigh-fast",
-        "max": "gpt-5.6-luna-max-fast"
-      }
-    },
-    {
-      "id": "gemini-3.6-flash",
-      "name": "Gemini 3.6 Flash",
-      "efforts": [
-        "minimal",
-        "low",
-        "medium",
-        "high"
-      ],
-      "variants": {
-        "minimal": "gemini-3.6-flash-minimal",
-        "low": "gemini-3.6-flash-low",
-        "medium": "gemini-3.6-flash-medium",
-        "high": "gemini-3.6-flash-high"
+        "high": "gpt-5.6-luna-high",
+        "none": "gpt-5.6-luna-none",
+        "low": "gpt-5.6-luna-low",
+        "medium": "gpt-5.6-luna-medium",
+        "xhigh": "gpt-5.6-luna-xhigh",
+        "max": "gpt-5.6-luna-max"
       }
     },
     {
@@ -1486,37 +893,11 @@
       }
     },
     {
-      "id": "claude-haiku-5-5-thinking",
-      "name": "Claude Haiku 5.5",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "variants": {
-        "low": "claude-haiku-5-5-thinking-low",
-        "medium": "claude-haiku-5-5-thinking-medium",
-        "high": "claude-haiku-5-5-thinking-high",
-        "xhigh": "claude-haiku-5-5-thinking-xhigh",
-        "max": "claude-haiku-5-5-thinking-max"
-      }
-    },
-    {
-      "id": "claude-4.5-sonnet",
-      "name": "Claude Sonnet 4.5",
+      "id": "claude-haiku-4-5",
+      "name": "Claude Haiku 4.5",
       "efforts": [],
       "variants": {
-        "provider default": "claude-4.5-sonnet"
-      }
-    },
-    {
-      "id": "claude-4.5-sonnet-thinking",
-      "name": "Claude Sonnet 4.5 Thinking",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-4.5-sonnet-thinking"
+        "provider default": "claude-haiku-4-5"
       }
     },
     {
@@ -1549,27 +930,19 @@
       }
     },
     {
-      "id": "claude-4-sonnet",
+      "id": "claude-sonnet-4",
       "name": "Claude Sonnet 4",
       "efforts": [],
       "variants": {
-        "provider default": "claude-4-sonnet"
+        "provider default": "claude-sonnet-4"
       }
     },
     {
-      "id": "claude-4-sonnet-thinking",
-      "name": "Claude Sonnet 4 Thinking",
+      "id": "gemini-2.5-flash",
+      "name": "Gemini 2.5 Flash",
       "efforts": [],
       "variants": {
-        "provider default": "claude-4-sonnet-thinking"
-      }
-    },
-    {
-      "id": "gpt-5-mini",
-      "name": "GPT-5 Mini",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-5-mini"
+        "provider default": "gemini-2.5-flash"
       }
     },
     {
@@ -1607,6 +980,22 @@
       }
     },
     {
+      "id": "glm-5p3",
+      "name": "GLM 5.3",
+      "efforts": [],
+      "variants": {
+        "provider default": "glm-5p3"
+      }
+    },
+    {
+      "id": "glm-5p3-flash",
+      "name": "GLM 5.3 Flash",
+      "efforts": [],
+      "variants": {
+        "provider default": "glm-5p3-flash"
+      }
+    },
+    {
       "id": "deepseek-v41-flash-1017",
       "name": "DeepSeek V4.1 Flash 1017",
       "efforts": [
@@ -1622,158 +1011,6 @@
         "medium": "deepseek-v41-flash-1017-medium",
         "high": "deepseek-v41-flash-1017-high",
         "max": "deepseek-v41-flash-1017-max"
-      }
-    },
-    {
-      "id": "default",
-      "name": "Default",
-      "efforts": [],
-      "variants": {
-        "provider default": "default"
-      }
-    },
-    {
-      "id": "grok-4.6",
-      "name": "Grok 4.6",
-      "efforts": [],
-      "variants": {
-        "provider default": "grok-4.6"
-      }
-    },
-    {
-      "id": "gpt-6.2-sol",
-      "name": "GPT-6.2 Sol",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6.2-sol"
-      }
-    },
-    {
-      "id": "gpt-6.1-sol",
-      "name": "GPT-6.1 Sol",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6.1-sol"
-      }
-    },
-    {
-      "id": "gpt-6-sol",
-      "name": "GPT-6 Sol",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6-sol"
-      }
-    },
-    {
-      "id": "gpt-6.3-astra",
-      "name": "GPT-6.3 Astra",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6.3-astra"
-      }
-    },
-    {
-      "id": "gpt-6.2-astra",
-      "name": "GPT-6.2 Astra",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6.2-astra"
-      }
-    },
-    {
-      "id": "gpt-6-astra",
-      "name": "GPT-6 Astra",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6-astra"
-      }
-    },
-    {
-      "id": "grok-4.5",
-      "name": "Grok 4.5",
-      "efforts": [],
-      "variants": {
-        "provider default": "grok-4.5"
-      }
-    },
-    {
-      "id": "gpt-6.1-terra",
-      "name": "GPT-6.1 Terra",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6.1-terra"
-      }
-    },
-    {
-      "id": "claude-sonnet-4-6",
-      "name": "Claude Sonnet 4.6",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-sonnet-4-6"
-      }
-    },
-    {
-      "id": "claude-opus-4-6",
-      "name": "Claude Opus 4.6",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-opus-4-6"
-      }
-    },
-    {
-      "id": "claude-opus-4-5",
-      "name": "Claude Opus 4.5",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-opus-4-5"
-      }
-    },
-    {
-      "id": "gpt-6-luna",
-      "name": "GPT-6 Luna",
-      "efforts": [],
-      "variants": {
-        "provider default": "gpt-6-luna"
-      }
-    },
-    {
-      "id": "claude-haiku-4-5",
-      "name": "Claude Haiku 4.5",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-haiku-4-5"
-      }
-    },
-    {
-      "id": "claude-sonnet-4",
-      "name": "Claude Sonnet 4",
-      "efforts": [],
-      "variants": {
-        "provider default": "claude-sonnet-4"
-      }
-    },
-    {
-      "id": "gemini-2.5-flash",
-      "name": "Gemini 2.5 Flash",
-      "efforts": [],
-      "variants": {
-        "provider default": "gemini-2.5-flash"
-      }
-    },
-    {
-      "id": "glm-5p3",
-      "name": "GLM 5.3",
-      "efforts": [],
-      "variants": {
-        "provider default": "glm-5p3"
-      }
-    },
-    {
-      "id": "glm-5p3-flash",
-      "name": "GLM 5.3 Flash",
-      "efforts": [],
-      "variants": {
-        "provider default": "glm-5p3-flash"
       }
     },
     {

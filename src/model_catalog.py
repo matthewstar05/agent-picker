@@ -21,7 +21,12 @@ SCHEMA_VERSION = 4
 EFFORT = re.compile(r"-(minimal|none|low|medium|high|xhigh|max|ultra)(?=-fast$|$)")
 
 # Models no longer offered, by provider, and what takes over for a saved choice.
-DEPRECATED = {"Antigravity": {"gemini-3.8-flash": "gemini-4-hydrogen"}}
+# agy stopped listing everything but Gemini Helium and Hydrogen on December 18, 2026.
+DEPRECATED = {"Antigravity": dict.fromkeys((
+    "gemini-3.8-flash", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon",
+    "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator", "claude-opus-5-5",
+    "claude-sonnet-5-5", "claude-sonnet-4-6", "claude-opus-4-6-thinking", "gpt-oss-120b"),
+    "gemini-4-hydrogen")}
 
 
 def replacement(provider, model, effort=""):
@@ -140,7 +145,7 @@ def fetch(agent):
         return []
     if name == "Kiro":
         import kiro_account
-        return kiro_account.models()
+        return kiro_account.models() or kiro_cli_models(argv[0])
     commands = {"Cursor": ["--list-models"], "Antigravity": ["models"]}
     if name not in commands:
         return []
@@ -158,6 +163,30 @@ def fetch(agent):
         row["labels"] = {model: labels[model] for model in sorted(ids) if model in labels}
         if not row["efforts"]:
             row["efforts"] = None
+    return rows
+
+
+def kiro_cli_models(executable):
+    """Kiro's list from its own CLI, for when the saved account token has lapsed.
+    The CLI names no efforts, so a known model keeps the bundled ones."""
+    try:
+        result = list_models(executable, ["chat", "--list-models", "--format", "json"])
+        data = json.loads(result.stdout) if result.returncode == 0 else {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+    import kiro_account
+    bundled = {row["id"]: row for row in read(ROOT / "models.json").get("Kiro", [])}
+    rows, seen = [], set()
+    for model in (data.get("models") or []) if isinstance(data, dict) else []:
+        ident = model.get("model_id") if isinstance(model, dict) else None
+        if not isinstance(ident, str) or not ident or ident in seen:
+            continue
+        seen.add(ident)
+        efforts = bundled.get(ident, {}).get("efforts")
+        if not isinstance(efforts, list):
+            efforts = [] if ident == "auto" else list(kiro_account.EFFORTS)
+        rows.append({"id": ident, "name": bundled.get(ident, {}).get("name") or model.get("model_name") or ident,
+                     "efforts": efforts})
     return rows
 
 

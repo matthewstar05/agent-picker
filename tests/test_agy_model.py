@@ -52,7 +52,8 @@ class AgyModelTests(unittest.TestCase):
     def test_bundled_catalog_labels_the_default_model(self):
         with patch.dict(model_catalog._live, {"Antigravity": []}), \
                 patch.object(model_catalog, "cached_entry", return_value={}):
-            self.assertEqual(agy_model.label("gemini-4-hydrogen-high"), "Gemini 4 Hydrogen (High)")
+            self.assertEqual(agy_model.label("gemini-4-hydrogen-high"), "Gemini Hydrogen (High)")
+            self.assertEqual(agy_model.label("gemini-helium-xhigh"), "Gemini Helium (XHigh)")
             self.assertIsNone(agy_model.label("gemini-9-unknown"))
 
     def test_fetch_records_agy_labels(self):
